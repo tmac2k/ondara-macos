@@ -19,7 +19,7 @@ templates every platform shares, come from
 submodule at the top of this repository), the same ones
 [Ondara for GNOME](https://github.com/tmac2k/ondara-gnome) uses: **Neon**
 (black, violet to cyan, with neon city wallpapers; the default), Catppuccin, Catppuccin
-Latte (light), Gruvbox, Rosé Pine (Dawn, light), Glacier (deep blue-black and
+Latte (light), Gruvbox, Rosé Pine (Dawn, light), Sora (deep blue-black and
 an ethereal cyan, from [Sora](https://soratheme.com/)), Night Shift (dark teal
 on teal-black, with cinematic teal wallpapers), Solaris Dark (the purple CDE
 desktop of Sun's Solaris workstations), Solaris Light (its daytime twin: Rosé
@@ -324,7 +324,7 @@ share the theme's id):
 | catppuccin-latte (light) | `#4c4f69` | `#6c6f85` | `#1e66f5` | `#c764ad` | `#3d9829` | `#d20f39` | `#be7919` | `#179299` | `#a5a7b4` |
 | gruvbox (dark) | `#ebdbb2` | `#a89984` | `#d79921` | `#b16286` | `#98971a` | `#d13a34` | `#d79921` | `#689d6a` | `#76705f` |
 | rose-pine (Dawn, light) | `#575279` | `#797593` | `#c27571` | `#907aa9` | `#286983` | `#b4637a` | `#bb7e2a` | `#c27571` | `#b0aab5` |
-| glacier (dark) | `#c8d0e0` | `#9aa4b8` | `#80c8e0` | `#b0a0d8` | `#90c8a0` | `#c46c78` | `#d4b878` | `#78b8b0` | `#586478` |
+| sora (dark) | `#c8d0e0` | `#9aa4b8` | `#80c8e0` | `#b0a0d8` | `#90c8a0` | `#c46c78` | `#d4b878` | `#78b8b0` | `#586478` |
 | solaris-dark (dark) | `#ddd3e8` | `#9a8fab` | `#b48ee6` | `#c39be8` | `#8fbf8f` | `#e0707f` | `#e3c47a` | `#7cc4c4` | `#6f6283` |
 | solaris-light (light) | `#575279` | `#797593` | `#907aa9` | `#907aa9` | `#286983` | `#b4637a` | `#bb7e2a` | `#56949f` | `#9893a5` |
 | night-shift (dark) | `#d0d8d7` | `#8a999c` | `#3a9e9e` | `#8a7fc0` | `#6fa58a` | `#c8484c` | `#c9b07a` | `#3fa7a7` | `#4f6870` |

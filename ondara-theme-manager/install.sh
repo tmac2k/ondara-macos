@@ -1,7 +1,7 @@
 #!/bin/bash
 # Installs the theme manager: the theme-* commands in ~/.local/bin, the
 # built-in themes from ondara-themes (Neon, Catppuccin, Catppuccin Latte,
-# Gruvbox, Rosé Pine, Glacier, and the rest), and the wiring that makes each app follow the current theme:
+# Gruvbox, Rosé Pine, Sora, and the rest), and the wiring that makes each app follow the current theme:
 #   Ghostty             a line in its config that reads the theme's colors
 #   Ondara Menu         its theme set to "ondara", plus a Desktop Themes list
 #   OmniWM              its focus border colors in settings.toml (ondara-omniwm)
@@ -144,6 +144,16 @@ if ! ((DRY_RUN)); then
 fi
 
 # --- the first theme -----------------------------------------------------------
+
+# Glacier is now Sora: your choice of it, and wallpapers you added, move over.
+if ! ((DRY_RUN)); then
+    for file in "$NAME_FILE" "$NATIVE_FILE"; do
+        if [[ -f "$file" && "$(head -n 1 "$file")" == glacier ]]; then echo sora >"$file"; fi
+    done
+    if [[ -d "$USER_BACKGROUNDS/glacier" && ! -e "$USER_BACKGROUNDS/sora" ]]; then
+        mv "$USER_BACKGROUNDS/glacier" "$USER_BACKGROUNDS/sora"
+    fi
+fi
 
 first="$DEFAULT_THEME"
 

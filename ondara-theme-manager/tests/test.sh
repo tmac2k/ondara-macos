@@ -75,8 +75,8 @@ check "Ghostty colors" has "$THEME/ghostty.conf" "background = #eff1f5"
 check "the launcher goes light" has "$THEME/ondara-menu.toml" 'appearance = "light"'
 check "wallpaper" same "$(readlink "$CUR/background")" "$THEMES/catppuccin-latte/backgrounds/0-glow.png"
 
-"$BIN/theme-set" glacier >/dev/null
-check "a theme starts on the wallpaper its colors.toml names" same "$(bg)" cinematic-teal-lobby-wallpaper.png
+"$BIN/theme-set" sora >/dev/null
+check "a theme starts on the wallpaper its colors.toml names" same "$(bg)" 0-sora-sky.png
 "$BIN/theme-set" "Catppuccin Latte" >/dev/null
 
 echo "3. theme-bg-next cycles and wraps"
@@ -174,7 +174,7 @@ check "there is no theme-install command (Ondara Menu installs from git)" [ ! -e
 
 echo "7. five quick theme-sets: the last wins and nothing is half-applied"
 for round in 1 2 3 4 5; do
-    for name in gruvbox rose-pine glacier neon catppuccin catppuccin-latte; do
+    for name in gruvbox rose-pine sora neon catppuccin catppuccin-latte; do
         "$BIN/theme-set" "$name" >/dev/null 2>&1 &
         sleep 0.05
     done

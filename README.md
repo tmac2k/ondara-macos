@@ -76,7 +76,7 @@ Switches Ghostty, OmniWM's focus border, Ondara Menu, btop, Neovim (LazyVim too)
 Vim, VS Code, the Starship prompt, the wallpaper, and light/dark mode, all
 live. The themes come from [ondara-themes](https://github.com/tmac2k/ondara-themes),
 shared with [Ondara for GNOME](https://github.com/tmac2k/ondara-gnome): `neon` (the
-default), `catppuccin`, `catppuccin-latte`, `gruvbox`, `rose-pine`, `glacier`,
+default), `catppuccin`, `catppuccin-latte`, `gruvbox`, `rose-pine`, `sora`,
 `night-shift`, `solaris-dark`, `solaris-light`, `everforest`, `white`, `dark`,
 `hackerman`, and twenty popular ones (Tokyo Night, Dracula, Nord, Kanagawa,
 Solarized, GitHub, One Dark and Light, and more; 33 in all). Ondara Menu can also install the rest of
