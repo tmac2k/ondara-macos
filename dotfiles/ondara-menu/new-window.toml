@@ -1,0 +1,38 @@
+# Installed by Ondara's dotfiles. Cmd+Return opens a Ghostty window and
+# Cmd+Shift+Return a window of the default browser, from any app. Change a
+# `hotkey` here (or remove it) and Ondara Menu applies it when you save.
+
+[[command]]
+id = "new-terminal-window"
+title = "New Terminal Window"
+subtitle = "A new Ghostty window"
+icon = "terminal"
+keywords = ["ghostty", "terminal", "shell", "window"]
+hotkey = "cmd+enter"
+exec = "/bin/bash"
+args = ["~/.config/ondara-menu/commands/new-window", "terminal"]
+
+[[command]]
+id = "new-browser-window"
+title = "New Browser Window"
+subtitle = "A new window of the default web browser"
+icon = "safari"
+keywords = ["browser", "web", "window", "internet"]
+hotkey = "cmd+shift+enter"
+exec = "/bin/bash"
+args = ["~/.config/ondara-menu/commands/new-window", "browser"]
+
+# Ondara Menu › Keybinds
+[[keybind]]
+heading = "Opening windows"
+order = 100
+
+[[keybind]]
+key = "CMD + RETURN"
+title = "New Ghostty window"
+order = 101
+
+[[keybind]]
+key = "CMD SHIFT + RETURN"
+title = "New browser window"
+order = 102

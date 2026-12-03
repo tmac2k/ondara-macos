@@ -7,6 +7,8 @@ Config files, one folder per tool.
 | `ghostty/config.ghostty` | `~/.config/ghostty/config.ghostty` |
 | `editors/ondara.vim` | `~/.vim/plugin/ondara.vim` |
 | `editors/ondara.lua` | `~/.config/nvim/plugin/ondara.lua` |
+| `ondara-menu/new-window.toml` | `~/.config/ondara-menu/commands/new-window.toml` |
+| `ondara-menu/new-window` | `~/.config/ondara-menu/commands/new-window` |
 
 Colors are not in these files. Ghostty reads
 them from the current Ondara theme in `~/.config/ondara/current/theme/`,
@@ -30,6 +32,27 @@ after the file above, so a setting there (such as its own `theme`) wins. After
 installing or uninstalling, a running Ghostty 1.2 or later is told to reload
 (with `SIGUSR2`); an older one quits on that signal, so it gets a reminder to
 press Cmd+Shift+, instead.
+
+## New windows from anywhere
+
+`ondara-menu/new-window.toml` gives Ondara Menu two system-wide shortcuts:
+
+| Key | Opens |
+| --- | --- |
+| Cmd+Return | a new Ghostty window (Ghostty starts if it isn't running) |
+| Cmd+Shift+Return | a new window of the default web browser |
+
+They run `ondara-menu/new-window`, which asks Ghostty for a window through its
+AppleScript `new window` (Ghostty 1.3 or later). For the browser it looks up
+the app that opens https links: Safari gets `make new document`, Chromium and
+Firefox browsers (Chrome, Brave, Edge, Arc, Dia, Vivaldi, Firefox, Zen, …) get
+`--new-window`, and any other browser is just brought forward. macOS asks once
+to let Ondara Menu control Ghostty, and Safari when it is the default.
+
+These shortcuts take Cmd+Return from every app while Ondara Menu runs, so an
+app's own Cmd+Return (send in Mail, Slack, or a chat box) no longer reaches it.
+To change or drop one, edit its `hotkey` in
+`~/.config/ondara-menu/commands/new-window.toml`; Ondara Menu applies it on save.
 
 ## htop
 

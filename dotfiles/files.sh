@@ -8,6 +8,8 @@ FILES=(
     "ghostty/config.ghostty|$HOME/.config/ghostty/config.ghostty"
     "editors/ondara.vim|$HOME/.vim/plugin/ondara.vim"
     "editors/ondara.lua|$HOME/.config/nvim/plugin/ondara.lua"
+    "ondara-menu/new-window.toml|$HOME/.config/ondara-menu/commands/new-window.toml"
+    "ondara-menu/new-window|$HOME/.config/ondara-menu/commands/new-window"
 )
 
 # Configs and formulae older installs placed that this checkout no longer ships
