@@ -102,8 +102,15 @@ if wants omniwm; then
         fi
     else
         brew="$(find_brew)" || { echo "  !  OmniWM needs Homebrew (https://brew.sh)" >&2; exit 1; }
-        echo "  +  OmniWM (brew install --cask $OMNIWM_CASK)"
-        run "$brew" install --cask "$OMNIWM_CASK"
+        # Homebrew can still list the cask after OmniWM.app was deleted, and then
+        # brew install does nothing; reinstall puts the app back.
+        if "$brew" list --cask "$OMNIWM_CASK" >/dev/null 2>&1; then
+            echo "  +  OmniWM (missing from /Applications; brew reinstall --cask $OMNIWM_CASK)"
+            run "$brew" reinstall --cask "$OMNIWM_CASK"
+        else
+            echo "  +  OmniWM (brew install --cask $OMNIWM_CASK)"
+            run "$brew" install --cask "$OMNIWM_CASK"
+        fi
         ((DRY_RUN)) || omniwm_record cask "$OMNIWM_CASK"
     fi
 
