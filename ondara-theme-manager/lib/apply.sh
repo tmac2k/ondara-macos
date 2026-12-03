@@ -170,11 +170,11 @@ show_background() {
     fi
 }
 
-# Moves to the next wallpaper of theme $1, wrapping around; the first one
-# when the current wallpaper is not one of the theme's. Images are used where
+# Moves to the next wallpaper of theme $1, wrapping around; the one its
+# colors.toml names (else the first) when the current wallpaper is not one of the theme's. Images are used where
 # they are rather than copied, so each keeps a path macOS can rely on.
 set_background() {
-    local name="$1" list current next first="" take=0 file
+    local name="$1" list current next first="" take=0 file start
     list="$(theme_backgrounds "$name")"
     if [[ -z "$list" ]]; then
         # No wallpapers of its own: one drawn from its colors, so a new theme
@@ -184,6 +184,10 @@ set_background() {
     fi
     current="$(readlink "$BG_LINK" 2>/dev/null || true)"
     next=""
+    start="$(theme_wallpaper "$name")"
+    if [[ -n "$start" ]]; then
+        while IFS= read -r file; do [[ "${file##*/}" == "$start" ]] && { first="$file"; break; }; done <<<"$list"
+    fi
     while IFS= read -r file; do
         [[ -n "$first" ]] || first="$file"
         if ((take)); then next="$file"; break; fi
@@ -287,7 +291,7 @@ write_menu_commands() {
 # symlinks to each theme's preview image, else its first wallpaper. Rebuilt
 # only when a theme folder has changed since.
 warm_previews() {
-    local stamp name image dir ext
+    local stamp name image dir ext start
     stamp="$(stat -f '%m' "$BUILTIN_THEMES" "$BUILTIN_THEMES"/*/ "$USER_THEMES" "$USER_THEMES"/*/ "$USER_BACKGROUNDS" 2>/dev/null | tr '\n' ' ')"
     [[ "$stamp" != "$(cat "$PREVIEWS/.stamp" 2>/dev/null)" ]] || return 0
     rm -rf -- "$PREVIEWS"
@@ -300,7 +304,11 @@ warm_previews() {
                 image=""
             done
         done
-        [[ -n "$image" ]] || image="$(theme_backgrounds "$name" | head -n 1)"
+        if [[ -z "$image" ]]; then
+            start="$(theme_wallpaper "$name")"
+            [[ -z "$start" ]] || image="$(theme_backgrounds "$name" | awk -v s="$start" '{ n = $0; sub(/.*\//, "", n) } n == s { print; exit }')"
+            [[ -n "$image" ]] || image="$(theme_backgrounds "$name" | head -n 1)"
+        fi
         [[ -n "$image" ]] || continue
         ext="$(printf '%s' "${image##*.}" | tr '[:upper:]' '[:lower:]')"
         ln -sf "$image" "$PREVIEWS/$name.$ext"

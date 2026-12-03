@@ -13,7 +13,7 @@ Or pick one in Ondara Menu under **Appearance › Themes** (Ctrl+Option+Shift+Sp
 goes straight there), and a wallpaper under **Appearance › Backgrounds**
 (Ctrl+Option+Space). Every theme there styles every app, the menu included.
 
-The thirteen built-in themes, with their palettes, wallpapers and the app
+The 33 built-in themes, with their palettes, wallpapers and the app
 templates every platform shares, come from
 [ondara-themes](https://github.com/tmac2k/ondara-themes) (the `themes/`
 submodule at the top of this repository), the same ones
@@ -28,10 +28,14 @@ Everforest (Omarchy's forest-green palette, with a plain backdrop instead of
 a photo), White (light: Braun-style off-white and black ink with one
 signal orange, after Dieter Rams), Dark (monochrome: the #1e1e1e gray of
 macOS Recovery, grays up to white, and system blue only as the accent), and
-Hackerman (Omarchy's green-on-navy terminal palette, with the teal wallpapers).
+Hackerman (Omarchy's green-on-navy terminal palette, with the teal wallpapers),
+plus twenty popular palettes: Tokyo Night and Tokyo Night Day, Dracula, Nord,
+Kanagawa and Kanagawa Lotus, One Dark and One Light, Monokai Pro, Solarized
+Dark and Light, GitHub Dark and Light, Ayu Mirage, Night Owl, Nightfox,
+Material Palenight, Gruvbox Light, Everforest Light, and Flexoki Light. A
+theme's `wallpaper` key in colors.toml names the wallpaper it starts on.
 
-Omarchy's other official themes (Tokyo Night, Nord, Kanagawa, Matte Black, and
-the rest) are not built in: Ondara Menu's Import Omarchy Themes installs the
+The rest of Omarchy's official themes (Matte Black and others) are not built in: Ondara Menu's Import Omarchy Themes installs the
 current ones, and Uninstall Custom Themes removes them again.
 
 ## Install

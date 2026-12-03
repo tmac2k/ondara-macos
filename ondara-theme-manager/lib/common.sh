@@ -188,6 +188,18 @@ images_in() {
 # The wallpapers of a theme: its own backgrounds/ and your folder for it. A
 # built-in image is used where it is installed, a user image where you keep
 # it, so macOS always gets a path that stays put.
+# The file name of the wallpaper theme $1 starts on (colors.toml's wallpaper
+# key; yours overrides the built-in one), or nothing.
+theme_wallpaper() {
+    local dir value=""
+    for dir in "$USER_THEMES/$1" "$BUILTIN_THEMES/$1"; do
+        [[ -f "$dir/colors.toml" ]] || continue
+        value="$(sed -n 's/^[[:space:]]*wallpaper[[:space:]]*=[[:space:]]*"\([^"/]*\)".*/\1/p' "$dir/colors.toml" | head -n 1)"
+        [[ -z "$value" ]] || break
+    done
+    printf '%s' "$value"
+}
+
 theme_backgrounds() {
     local name="$1" list="" file base dir
     # An external theme's wallpapers are used where its provider keeps them.

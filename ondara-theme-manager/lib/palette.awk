@@ -89,8 +89,8 @@ BEGIN { count = 0 }
         sub(/[ \t]*#.*$/, "", val)
     }
     if (key !~ /^[a-z][a-z0-9_]*$/) { warn("ignored key " key); next }
-    # The theme's name for people (ondara-themes); not a color.
-    if (key == "name") next
+    # The theme's name for people and the wallpaper it starts on (ondara-themes); not colors.
+    if (key == "name" || key == "wallpaper") next
     if (key == "mode" || key == "theme_type") {
         v = tolower(val)
         if (v == "dark" || v == "light") raw["mode"] = v

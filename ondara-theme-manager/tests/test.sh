@@ -75,9 +75,15 @@ check "Ghostty colors" has "$THEME/ghostty.conf" "background = #eff1f5"
 check "the launcher goes light" has "$THEME/ondara-menu.toml" 'appearance = "light"'
 check "wallpaper" same "$(readlink "$CUR/background")" "$THEMES/catppuccin-latte/backgrounds/0-glow.png"
 
+"$BIN/theme-set" glacier >/dev/null
+check "a theme starts on the wallpaper its colors.toml names" same "$(bg)" cinematic-teal-lobby-wallpaper.png
+"$BIN/theme-set" "Catppuccin Latte" >/dev/null
+
 echo "3. theme-bg-next cycles and wraps"
 "$BIN/theme-bg-next" >/dev/null; check "second" same "$(bg)" 1-horizon.png
-"$BIN/theme-bg-next" >/dev/null; check "third, the last" same "$(bg)" 2-drift.png
+"$BIN/theme-bg-next" >/dev/null; check "third" same "$(bg)" 2-drift.png
+"$BIN/theme-bg-next" >/dev/null; check "fourth" same "$(bg)" 6-lowpoly-hill-village.jpg
+"$BIN/theme-bg-next" >/dev/null; check "fifth, the last" same "$(bg)" 7-cyber-robot.jpg
 "$BIN/theme-bg-next" >/dev/null; check "back to the first" same "$(bg)" 0-glow.png
 check "theme-bg-set takes any image" "$BIN/theme-bg-set" "$THEMES/gruvbox/backgrounds/1-horizon.png"
 check "  and points current/background at it" same "$(readlink "$CUR/background")" "$THEMES/gruvbox/backgrounds/1-horizon.png"
@@ -578,7 +584,7 @@ check "installing one part again keeps the apps an earlier install turned on" ha
 "$HOME/.local/bin/theme-set" gruvbox >/dev/null
 "$ROOT/install.sh" --only themes,btop >/dev/null 2>&1
 check "  and keeps the theme you had" same "$(cat "$HOME/.config/ondara/current/theme.name")" gruvbox
-printf 'tokyo-night\n' >"$HOME/.config/ondara/current/theme.name"
+printf 'no-such-theme\n' >"$HOME/.config/ondara/current/theme.name"
 "$ROOT/install.sh" --only themes,btop >/dev/null 2>&1
 check "  a theme that is gone becomes neon" same "$(cat "$HOME/.config/ondara/current/theme.name")" neon
 "$HOME/.local/bin/theme-set" --external "$ext" omarchy-tokyo-test "Tokyo Test" >/dev/null
