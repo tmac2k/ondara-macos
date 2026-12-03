@@ -90,6 +90,8 @@ public struct Item: Sendable, Identifiable, Hashable {
     public var isHeading = false
     /// A system-wide shortcut that runs the item without opening the launcher.
     public var hotkey: KeyChord?
+    /// Left out of the launcher (a command that only exists for its hotkey).
+    public var unlisted = false
 
     public init(
         id: String, title: String, subtitle: String = "", kind: ItemKind = .action,

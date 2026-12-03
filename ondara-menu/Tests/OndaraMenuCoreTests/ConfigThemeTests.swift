@@ -306,6 +306,23 @@ import Testing
         #expect(diags.last?.message.contains("confirm") == true)
     }
 
+    @Test func hiddenCommandsKeepTheirHotkeyButLeaveTheCatalog() {
+        let (items, diags) = UserCommands.parseFile("""
+        [[command]]
+        id = "quiet"
+        title = "Quiet"
+        hotkey = "cmd+enter"
+        hidden = true
+        exec = "/usr/bin/true"
+        """, file: "c.toml", source: "user")
+        #expect(diags.isEmpty)
+        #expect(items.first?.unlisted == true)
+        #expect(items.first?.hotkey == KeyChord.parse("cmd+enter"))
+        let c = Catalog(items: Categories.home + items)
+        #expect(c.item("cmd:quiet") == nil)
+        #expect(c.index.search("quiet", limit: 5).isEmpty)
+    }
+
     @Test func userCommandsAreSearchableInCatalog() {
         let (items, _) = UserCommands.parseFile("""
         [[command]]

@@ -30,7 +30,7 @@ WORK=""
 # The bundled build. Update these together when a new version is built into release/.
 RELEASE_VERSION="0.1.0"
 RELEASE_ZIP="$ROOT/release/OndaraMenu-$RELEASE_VERSION-x86_64-arm64.zip"
-RELEASE_SHA256="13cf9b07016e060d6f2dc52d57168d2301c1d01caab6b8272630d25d249433c7"
+RELEASE_SHA256="10adcc980c83b7105402e615b84de13c63420cd3f89796b08176dcafbe0d71d9"
 ZIP_PATH="$RELEASE_ZIP"
 
 # The default theme's font, pinned to a Nerd Fonts release and checked against its SHA-256.

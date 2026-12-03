@@ -15,14 +15,14 @@ public struct Catalog: Sendable {
 
     public static let empty = Catalog(items: [])
 
-    /// Items earlier in `items` win when two share an id. Categories with
-    /// nothing inside them are left out of the tree.
+    /// Items earlier in `items` win when two share an id. Hidden and unlisted
+    /// items are left out, and so are categories with nothing inside them.
     public init(items input: [Item], hidden: Set<String> = []) {
         var seen: [String: Int] = [:]
         var unique: [Item] = []
         var dupes: [String] = []
         unique.reserveCapacity(input.count)
-        for item in input where !hidden.contains(item.id) {
+        for item in input where !item.unlisted && !hidden.contains(item.id) {
             if seen[item.id] != nil { dupes.append(item.id); continue }
             seen[item.id] = unique.count
             unique.append(item)

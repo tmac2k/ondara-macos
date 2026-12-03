@@ -49,6 +49,9 @@ Firefox browsers (Chrome, Brave, Edge, Arc, Dia, Vivaldi, Firefox, Zen, …) get
 `--new-window`, and any other browser is just brought forward. macOS asks once
 to let Ondara Menu control Ghostty, and Safari when it is the default.
 
+The two commands are `hidden`, so they don't show up as rows in the launcher;
+Keybinds lists the shortcuts.
+
 These shortcuts take Cmd+Return from every app while Ondara Menu runs, so an
 app's own Cmd+Return (send in Mail, Slack, or a chat box) no longer reaches it.
 To change or drop one, edit its `hotkey` in

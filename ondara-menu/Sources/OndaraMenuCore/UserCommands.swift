@@ -142,6 +142,7 @@ public enum UserCommands {
                 runningApp: r.string("running_app")
             )
             item.hotkey = hotkey
+            item.unlisted = r.bool("hidden") ?? false
             items.append(item)
             diagnostics += r.finish()
 

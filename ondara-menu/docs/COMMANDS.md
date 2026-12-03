@@ -19,6 +19,7 @@ Saving any of them applies the change. `ondara-menu config check` validates.
 | `glyph` | | a literal character (emoji, Nerd Font glyph) instead of an icon |
 | `hint` | the shortcut, if it has one | text at the right edge |
 | `hotkey` | | a system-wide shortcut, like `"option+shift+m"`, that runs the command without opening the launcher. Not with `confirm`. A shortcut that's taken shows a warning in the launcher and in `ondara-menu status` |
+| `hidden` | false | leave the command out of the launcher; its `hotkey` still runs it |
 | `confirm` | false | ask for a second Enter |
 | `keep_open` | false | leave the launcher open after running |
 | `order` | 0 | sort position in its category (ties sort by title) |

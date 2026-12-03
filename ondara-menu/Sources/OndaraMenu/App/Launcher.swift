@@ -709,7 +709,9 @@ final class Launcher: NSObject, NSTextFieldDelegate {
     /// A command's own shortcut. The launcher stays as it was, and a key press
     /// doesn't count toward the rows that rank first.
     private func runFromHotKey(_ id: String) {
-        guard let item = model.catalog.item(id) else { return }
+        // From the commands files, not the catalog: a command can be hidden
+        // from the launcher and still have its shortcut.
+        guard let item = store.userItems.first(where: { $0.id == id }) else { return }
         Log.info("run \(id) (hotkey)")
         Executor.run(item.action, title: item.title) { [weak self] error in
             guard let self, let error else { return }
