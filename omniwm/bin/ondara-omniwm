@@ -1,0 +1,528 @@
+#!/bin/bash
+# Ondara's helper for OmniWM. It is a command, not a background process: it
+# runs, does one job, and exits. OmniWM itself starts at login by its own
+# setting (OmniWM › Settings).
+#
+#   ondara-omniwm start            start OmniWM (and write the Ondara Menu entries)
+#   ondara-omniwm stop             quit OmniWM
+#   ondara-omniwm status           whether OmniWM runs
+#   ondara-omniwm theme            put the Ondara theme's border and bar colors in OmniWM's settings
+#   ondara-omniwm restore-borders  put back the colors OmniWM had before Ondara
+#   ondara-omniwm workspace-keys   once, give next / previous workspace Ondara's keys in settings.toml
+#   ondara-omniwm restore-workspace-keys
+#                                  take those keys off again, unless you have changed them
+#   ondara-omniwm menu             rewrite the Ondara Menu entries (Services › OmniWM, and
+#                                  its keys under Keybinds)
+#
+# The theme's colors come from ~/.config/ondara/current/theme/omniwm.toml,
+# which theme-set renders; theme-set runs "ondara-omniwm theme". Only the
+# border colors in settings.toml change ([borders.color] and, for a gradient,
+# [borders.gradient]); the border width, glow, and everything else stay as you
+# set them. The workspace bar's text color ([workspaceBar.textColor], OmniWM's
+# Custom Text Color) goes to the default shell profile in shell/shell.toml,
+# where OmniWM keeps it. The bar's background comes from the theme's
+# [shell.theme] table: it becomes the shell theme shell/themes/ondara.toml,
+# which that profile then uses (theme = "ondara") and fills the bar with
+# (barFill = "background"), black for a dark theme and white for a light one
+# unless the theme names another bar_background. OmniWM's own light or dark
+# appearance follows the theme's mode, unless it is set to follow macOS.
+# OmniWM reloads both files when they change.
+# Runs on the Bash 3.2 that ships with macOS.
+set -euo pipefail
+
+OMNIWM_ID="com.barut.OmniWM"
+OMNIWM_CASK="omniwm"
+ONDARA_CONFIG="${ONDARA_CONFIG_DIR:-$HOME/.config/ondara}"
+THEME_FILE="$ONDARA_CONFIG/current/theme/omniwm.toml"
+MENU_FILE="$ONDARA_CONFIG/menu/commands/omniwm.toml"
+SETTINGS="${XDG_CONFIG_HOME:-$HOME/.config}/omniwm/settings.toml"
+SHELL_TOML="${XDG_CONFIG_HOME:-$HOME/.config}/omniwm/shell/shell.toml"
+TEXT_TABLE="profiles.default.workspaceBar.textColor"
+STATE_DIR="${ONDARA_STATE_DIR:-$HOME/Library/Application Support/ondara}"
+BORDERS_BEFORE="$STATE_DIR/omniwm-borders-before.toml"
+# The bar's text color shell.toml had before Ondara; empty when it had none.
+TEXT_BEFORE="$STATE_DIR/omniwm-text-before.toml"
+# The shell theme Ondara writes, and the profile that uses it.
+SHELL_THEME="ondara"
+PROFILE_TABLE="profiles.default"
+BAR_TABLE="profiles.default.workspaceBar"
+# The theme, bar fill, and appearance lines from before Ondara: one
+# <key><TAB><line> each, the line empty when there was none.
+SHELL_BEFORE="$STATE_DIR/omniwm-shell-before.tsv"
+# Written once workspace-keys has run: the hotkey ids it changed, one per line.
+WORKSPACE_KEYS_SET="$STATE_DIR/omniwm-workspace-keys.txt"
+SELF="$HOME/.local/bin/ondara-omniwm"
+export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+
+die() { echo "ondara-omniwm: $*" >&2; exit 1; }
+
+app() {
+    local dir
+    for dir in /Applications "$HOME/Applications"; do
+        [[ -d "$dir/OmniWM.app" ]] && { printf '%s' "$dir/OmniWM.app"; return 0; }
+    done
+    return 1
+}
+is_running() { pgrep -xq OmniWM 2>/dev/null; }
+
+quit_omniwm() {
+    local i
+    is_running || return 0
+    osascript -e "tell application id \"$OMNIWM_ID\" to quit" >/dev/null 2>&1 || true
+    for ((i=0; i<20; i++)); do is_running || return 0; sleep 0.25; done
+    pkill -x OmniWM 2>/dev/null || true
+    for ((i=0; i<20; i++)); do is_running || return 0; sleep 0.25; done
+    die "could not quit OmniWM"
+}
+
+start() {
+    local path
+    path="$(app)" || die "OmniWM is not installed: brew install --cask $OMNIWM_CASK"
+    write_menu
+    workspace_keys
+    is_running && return 0
+    open "$path"
+}
+
+# --- the theme's border colors -------------------------------------------------
+
+# Whether a fragment holds only border color tables: comments, blank lines,
+# [borders.color] (required), [borders.darkColor], [borders.gradient...]
+# tables, and their plain values. Nothing else reaches settings.toml.
+valid_fragment() {
+    awk '
+        /^[ \t]*(#.*)?$/ { next }
+        /^\[borders\.color\]$/ { color = 1; next }
+        /^\[borders\.(darkColor|gradient|gradient\.(start|end|dark|dark\.start|dark\.end))\]$/ { next }
+        /^(red|green|blue|alpha) = -?[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?$/ { next }
+        /^enabled = (true|false)$/ { next }
+        /^direction = "(topLeftToBottomRight|topRightToBottomLeft)"$/ { next }
+        { bad = 1; exit }
+        END { exit (bad || !color) }' "$1"
+}
+
+# Writes settings.toml ($1) to $3 with its border color tables replaced by
+# the fragment $2, placed right after [borders]. The lines taken out go to $4
+# when given. Fails (status 3) when settings.toml has no [borders] table.
+replace_borders() {
+    awk -v frag="$2" -v removed="${4:-}" '
+        function name(line,   h) {
+            h = line; sub(/^[ \t]*\[+/, "", h); sub(/\]+[ \t]*(#.*)?$/, "", h)
+            gsub(/[ \t"]/, "", h); return h
+        }
+        function ours(h) { return h == "borders.color" || h == "borders.darkColor" || h ~ /^borders\.gradient(\.|$)/ }
+        function take(line) { if (removed != "") print line >> removed }
+        function insert(   l, n) {
+            n = 0
+            while ((getline l < frag) > 0) {
+                if (l ~ /^[ \t]*(#.*)?$/) continue
+                if (l ~ /^\[/ && n > 0) print ""
+                print l; n++
+            }
+            close(frag); done = 1
+        }
+        /^[ \t]*\[/ {
+            h = name($0); array = ($0 ~ /^[ \t]*\[\[/)
+            if (inborders && !done) { insert(); print "" }
+            inborders = (h == "borders" && !array)
+            if (inborders) seen = 1
+            drop = (ours(h) && !array)
+            if (drop) { take($0); next }
+            print; next
+        }
+        drop { take($0); next }
+        # The same colors written inline in [borders] would clash with the tables.
+        inborders && /^[ \t]*(color|darkColor|gradient)[ \t]*=/ { take($0); next }
+        { print }
+        END {
+            if (inborders && !done) { print ""; insert() }
+            if (!seen) exit 3
+        }' "$1" >"$3"
+}
+
+# settings.toml (or the file $1) itself, following a link to where it really is.
+settings_target() {
+    local path="${1:-$SETTINGS}" link
+    while [[ -L "$path" ]]; do
+        link="$(readlink "$path")"
+        case "$link" in /*) path="$link" ;; *) path="$(dirname "$path")/$link" ;; esac
+    done
+    printf '%s' "$path"
+}
+
+# Puts fragment $1 in settings.toml. With "save", the colors there before
+# Ondara first changed them are kept in $BORDERS_BEFORE. Nothing happens until
+# OmniWM has written settings.toml (it does on its first start).
+apply_fragment() {
+    local fragment="$1" save="${2:-}" target tmp removed=""
+    target="$(settings_target)"
+    [[ -f "$target" ]] || return 0
+    valid_fragment "$fragment" || die "not border colors only, left settings.toml alone: $fragment"
+    tmp="$(dirname "$target")/.settings.toml.ondara.$$"
+    if [[ "$save" == save && ! -s "$BORDERS_BEFORE" ]]; then removed="$tmp.removed"; : >"$removed"; fi
+    if ! replace_borders "$target" "$fragment" "$tmp" "$removed"; then
+        rm -f -- "$tmp" ${removed:+"$removed"}
+        die "no [borders] table in $target; left it alone"
+    fi
+    if [[ -n "$removed" ]]; then
+        if valid_fragment "$removed"; then
+            mkdir -p "$STATE_DIR"
+            { printf '# Border colors in OmniWM'\''s settings.toml before Ondara'\''s theme changed them.\n'; cat "$removed"; } >"$BORDERS_BEFORE"
+        fi
+        rm -f -- "$removed"
+    fi
+    if cmp -s "$tmp" "$target"; then rm -f -- "$tmp"; return 0; fi
+    # Same folder, so the rename is atomic; OmniWM sees the new file and reloads it.
+    mv -f "$tmp" "$target"
+}
+
+# --- the bar's text color ------------------------------------------------------
+
+# The lines of table $2 in TOML file $1, without its header and comments.
+table_body() {
+    awk -v t="[$2]" '$0 == t { on = 1; next } /^[ \t]*\[/ { on = 0 } on && !/^[ \t]*(#.*)?$/' "$1"
+}
+
+# Whether a file holds only a color table's values (or nothing).
+valid_color() {
+    awk '
+        /^[ \t]*(#.*)?$/ { next }
+        /^(red|green|blue|alpha) = -?[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?$/ { next }
+        { bad = 1; exit }
+        END { exit bad }' "$1"
+}
+
+# Writes TOML file $1 to $4 with table $2 taken out and, when the file $3 has
+# values, put back at the end with them.
+set_table() {
+    awk -v t="[$2]" -v body="$3" '
+        $0 == t { skip = 1; next }
+        skip && /^[ \t]*\[/ { skip = 0 }
+        skip { next }
+        /^[ \t]*$/ { blank++; next }
+        { while (blank > 0) { print ""; blank-- } print }
+        END {
+            n = 0
+            while ((getline l < body) > 0) {
+                if (l ~ /^[ \t]*(#.*)?$/) continue
+                if (n++ == 0) { print ""; print t }
+                print l
+            }
+        }' "$1" >"$4"
+}
+
+# Puts the color table values in $1 (none turns Custom Text Color off) in the
+# default shell profile. With "save", the color there before Ondara first
+# changed it is kept in $TEXT_BEFORE. Nothing happens until OmniWM has written
+# shell.toml.
+apply_text() {
+    local body="$1" save="${2:-}" target tmp
+    target="$(settings_target "$SHELL_TOML")"
+    [[ -f "$target" ]] || return 0
+    valid_color "$body" || die "not a color, left shell.toml alone: $body"
+    if [[ "$save" == save && ! -e "$TEXT_BEFORE" ]]; then
+        mkdir -p "$STATE_DIR"
+        table_body "$target" "$TEXT_TABLE" >"$TEXT_BEFORE"
+    fi
+    tmp="$(dirname "$target")/.shell.toml.ondara.$$"
+    set_table "$target" "$TEXT_TABLE" "$body" "$tmp"
+    if cmp -s "$tmp" "$target"; then rm -f -- "$tmp"; return 0; fi
+    # Same folder, so the rename is atomic; OmniWM sees the new file and reloads it.
+    mv -f "$tmp" "$target"
+}
+
+# --- the bar's background ------------------------------------------------------
+
+# The line that sets key $3 in table $2 of TOML file $1; nothing when unset.
+key_line() {
+    awk -v t="[$2]" -v k="$3" '
+        $0 == t { on = 1; next } /^[ \t]*\[/ { on = 0 }
+        on && $0 ~ ("^[ \t]*" k "[ \t]*=") { print; exit }' "$1"
+}
+
+# Writes TOML file $1 to $5 with key $3 of table $2 set by the line $4, or
+# unset when the line is empty. A key that is there keeps its place, a new one
+# goes first in its table, and a table that is not there yet goes at the end.
+set_key() {
+    local has=0
+    [[ -z "$(key_line "$1" "$2" "$3")" ]] || has=1
+    LINE="$4" awk -v t="[$2]" -v k="$3" -v has="$has" '
+        BEGIN { line = ENVIRON["LINE"] }
+        $0 == t { print; on = 1; seen = 1; if (!has && line != "") print line; next }
+        /^[ \t]*\[/ { on = 0 }
+        on && $0 ~ ("^[ \t]*" k "[ \t]*=") { if (line != "" && !put) print line; put = 1; next }
+        { print }
+        END { if (!seen && line != "") { print ""; print t; print line } }' "$1" >"$5"
+}
+
+# Whether a file holds only a shell theme's values: a mode, and palette roles
+# as #rrggbb colors, the background among them.
+valid_shell_theme() {
+    awk '
+        /^[ \t]*(#.*)?$/ { next }
+        /^mode = "(dark|light)"$/ { next }
+        /^background = "#[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]"$/ { bg = 1; next }
+        /^[A-Za-z]+ = "#[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]"$/ { next }
+        { bad = 1; exit }
+        END { exit (bad || !bg) }' "$1"
+}
+
+# Sets one key of TOML file $1 in place (see set_key); status 0 when the file
+# changed, 1 when it already said so.
+put_key() { # <file> <table> <key> <line>
+    local tmp
+    tmp="$(dirname "$1")/.$(basename "$1").ondara.$$"
+    set_key "$1" "$2" "$3" "$4" "$tmp"
+    if cmp -s "$tmp" "$1"; then rm -f -- "$tmp"; return 1; fi
+    # Same folder, so the rename is atomic; OmniWM sees the new file and reloads it.
+    mv -f "$tmp" "$1"
+}
+
+# Makes the shell theme from the [shell.theme] values in $1 and has the
+# default profile use it and fill the bar with its background. The first time,
+# the lines there before Ondara are kept in $SHELL_BEFORE. A theme without
+# the table leaves the bar alone, and nothing happens until OmniWM has written
+# shell.toml.
+apply_shell() {
+    local body="$1" target settings dir file tmp mode now changed=0
+    [[ -s "$body" ]] || return 0
+    target="$(settings_target "$SHELL_TOML")"
+    [[ -f "$target" ]] || return 0
+    valid_shell_theme "$body" || die "not a shell theme, left shell.toml alone: $body"
+    settings="$(settings_target)"
+    mode="$(sed -n 's/^mode = "\(.*\)"$/\1/p' "$body" | head -n 1)"
+    if [[ ! -e "$SHELL_BEFORE" ]]; then
+        mkdir -p "$STATE_DIR"
+        {
+            printf 'theme\t%s\n' "$(key_line "$target" "$PROFILE_TABLE" theme)"
+            printf 'barFill\t%s\n' "$(key_line "$target" "$BAR_TABLE" barFill)"
+            if [[ -f "$settings" ]]; then printf 'mode\t%s\n' "$(key_line "$settings" appearance mode)"; fi
+        } >"$SHELL_BEFORE"
+    fi
+    # The same colors for OmniWM's light and dark sides: the Ondara theme is
+    # one or the other, and the bar matches it either way.
+    dir="$(dirname "$target")/themes"; file="$dir/$SHELL_THEME.toml"
+    mkdir -p "$dir"
+    tmp="$dir/.$SHELL_THEME.toml.ondara.$$"
+    {
+        printf '# Written by ondara-omniwm from the Ondara theme; changes here are replaced.\n'
+        printf '[light]\n'; grep -v -e '^mode = ' -e '^[[:space:]]*\(#.*\)\{0,1\}$' "$body"
+        printf '\n[dark]\n'; grep -v -e '^mode = ' -e '^[[:space:]]*\(#.*\)\{0,1\}$' "$body"
+    } >"$tmp"
+    if cmp -s "$tmp" "$file"; then rm -f -- "$tmp"; else mv -f "$tmp" "$file"; changed=1; fi
+    # OmniWM's own appearance, when it is pinned to dark or light.
+    if [[ -n "$mode" && -f "$settings" ]]; then
+        now="$(key_line "$settings" appearance mode)"
+        case "$now" in
+            'mode = "dark"'|'mode = "light"') put_key "$settings" appearance mode "mode = \"$mode\"" || true ;;
+        esac
+    fi
+    if put_key "$target" "$PROFILE_TABLE" theme "theme = \"$SHELL_THEME\""; then changed=0; fi
+    if put_key "$target" "$BAR_TABLE" barFill 'barFill = "background"'; then changed=0; fi
+    # New colors under the same theme name: write shell.toml again, so OmniWM
+    # reloads and reads them.
+    if ((changed)); then
+        tmp="$(dirname "$target")/.shell.toml.ondara.$$"
+        cp "$target" "$tmp" && mv -f "$tmp" "$target"
+    fi
+}
+
+# Puts back the theme, bar fill, and appearance from before Ondara, and takes
+# Ondara's shell theme away.
+restore_shell() {
+    local target settings key line
+    [[ -e "$SHELL_BEFORE" ]] || return 0
+    target="$(settings_target "$SHELL_TOML")"; settings="$(settings_target)"
+    while IFS=$'\t' read -r key line; do
+        case "$key" in
+            theme) [[ ! -f "$target" ]] || put_key "$target" "$PROFILE_TABLE" theme "$line" || true ;;
+            barFill) [[ ! -f "$target" ]] || put_key "$target" "$BAR_TABLE" barFill "$line" || true ;;
+            mode) [[ -z "$line" || ! -f "$settings" ]] || put_key "$settings" appearance mode "$line" || true ;;
+        esac
+    done <"$SHELL_BEFORE"
+    rm -f -- "$(dirname "$target")/themes/$SHELL_THEME.toml" "$SHELL_BEFORE"
+}
+
+# The theme's omniwm.toml holds the border tables, [workspaceBar.textColor],
+# and [shell.theme]: the border tables go to settings.toml, the text color to
+# shell.toml, and the shell theme to shell/themes.
+theme() {
+    local work status=0
+    [[ -f "$THEME_FILE" ]] || return 0
+    work="$(mktemp -d "${TMPDIR:-/tmp}/ondara-omniwm.XXXXXX")"
+    awk '/^\[(workspaceBar\.textColor|shell\.theme)\]$/ { skip = 1; next } skip && /^[ \t]*\[/ { skip = 0 } !skip' \
+        "$THEME_FILE" >"$work/borders.toml"
+    table_body "$THEME_FILE" workspaceBar.textColor >"$work/text.toml"
+    table_body "$THEME_FILE" shell.theme >"$work/shell.toml"
+    ( apply_fragment "$work/borders.toml" save && apply_text "$work/text.toml" save && apply_shell "$work/shell.toml" ) || status=$?
+    rm -rf -- "$work"
+    return "$status"
+}
+
+restore_borders() {
+    if [[ -s "$BORDERS_BEFORE" ]]; then
+        if [[ -f "$(settings_target)" ]]; then apply_fragment "$BORDERS_BEFORE"; fi
+        rm -f -- "$BORDERS_BEFORE"
+    fi
+    if [[ -e "$TEXT_BEFORE" ]]; then
+        if [[ -f "$(settings_target "$SHELL_TOML")" ]]; then apply_text "$TEXT_BEFORE"; fi
+        rm -f -- "$TEXT_BEFORE"
+    fi
+    restore_shell
+}
+
+# --- the keys for next and previous workspace ---------------------------------
+
+# One <hotkey id>|<binding> line per key. OmniWM leaves these two unassigned.
+WORKSPACE_KEYS='switchWorkspace.next|Control+Option+Right Arrow
+switchWorkspace.previous|Control+Option+Left Arrow'
+
+# The binding line right above a hotkey's id, as OmniWM writes them; nothing when
+# the hotkey is not there.
+hotkey_binding() { # <file> <id>
+    awk -v id="id = \"$2\"" '$0 == id { print prev; exit } { prev = $0 }' "$1"
+}
+
+# Changes one hotkey, written atomically; OmniWM sees the new file and reloads it.
+set_hotkey() { # <file> <id> <binding now> <new binding>
+    local tmp
+    tmp="$(dirname "$1")/.settings.toml.ondara.$$"
+    awk -v id="id = \"$2\"" -v from="binding = \"$3\"" -v to="binding = \"$4\"" '
+        $0 == from { held = 1; next }
+        held { print ($0 == id ? to : from); held = 0 }
+        { print }
+        END { if (held) print from }' "$1" >"$tmp"
+    mv -f "$tmp" "$1"
+}
+
+# Once only, so a key you take off later stays off. A hotkey you have assigned
+# stays yours, and so does a key another hotkey uses. Nothing happens until
+# OmniWM has written settings.toml.
+workspace_keys() {
+    local target id key now
+    target="$(settings_target)"
+    [[ -f "$target" && ! -e "$WORKSPACE_KEYS_SET" ]] || return 0
+    mkdir -p "$STATE_DIR"
+    : >"$WORKSPACE_KEYS_SET"
+    while IFS='|' read -r id key; do
+        now="$(hotkey_binding "$target" "$id")"
+        if [[ -z "$now" ]]; then
+            echo "ondara-omniwm: no $id hotkey in $target; left it alone" >&2
+            continue
+        fi
+        [[ "$now" == 'binding = "Unassigned"' ]] || continue
+        if grep -qxF "binding = \"$key\"" "$target"; then continue; fi
+        set_hotkey "$target" "$id" Unassigned "$key"
+        printf '%s\n' "$id" >>"$WORKSPACE_KEYS_SET"
+    done <<<"$WORKSPACE_KEYS"
+}
+
+restore_workspace_keys() {
+    local target id key
+    [[ -e "$WORKSPACE_KEYS_SET" ]] || return 0
+    target="$(settings_target)"
+    if [[ -f "$target" ]]; then
+        while IFS='|' read -r id key; do
+            grep -qxF "$id" "$WORKSPACE_KEYS_SET" || continue
+            [[ "$(hotkey_binding "$target" "$id")" == "binding = \"$key\"" ]] || continue
+            set_hotkey "$target" "$id" "$key" Unassigned
+        done <<<"$WORKSPACE_KEYS"
+    fi
+    rm -f -- "$WORKSPACE_KEYS_SET"
+}
+
+# --- Ondara Menu ---------------------------------------------------------------
+
+toml() { local s="${1//\\/\\\\}"; printf '"%s"' "${s//\"/\\\"}"; }
+
+# Ondara Menu › Keybinds: one key|action|note line per row, or "# Heading" to start a
+# section. OmniWM's own default hotkeys, and the two workspace keys Ondara adds
+# (you change them in OmniWM's Settings › Hotkeys).
+KEYBINDS='# Getting around
+OPT + ARROWS|Focus left / right / up / down|
+OPT + TAB|Focus the previous window|
+OPT + HOME / END|First / last column|
+CTRL OPT + 1…9|Focus column 1–9|
+OPT SHIFT + O|Overview|All windows at a glance
+# Moving windows
+OPT SHIFT + ARROWS|Move the window|
+# Workspaces
+OPT + 1…9|Go to workspace|
+OPT SHIFT + 1…9|Send the window to workspace|
+CTRL OPT + LEFT / RIGHT|Previous / next workspace|
+CTRL OPT + TAB|Jump back to the last workspace|
+CTRL OPT SHIFT + UP / DOWN|Send the window a workspace up / down|
+# Sizing
+OPT + MINUS / EQUAL|Narrower / wider|
+OPT + COMMA / PERIOD|Cycle column width|
+OPT SHIFT + MINUS / EQUAL|Shorter / taller within a column|
+OPT SHIFT + F|Full width|Toggles
+OPT + RETURN|Fill the free space|
+OPT SHIFT + B|Even out sizes|
+CTRL OPT + R|Reset heights|
+# Layout
+OPT + T|Tabs for this column|
+OPT SHIFT + L|Scrolling or tiles for this workspace|
+OPT SHIFT + R|Bring floating windows to the front|
+# Monitors
+CTRL CMD + TAB|Next monitor|
+CTRL CMD + `|Last monitor used|
+# OmniWM tools
+CTRL OPT + SPACE|Command palette|
+CTRL OPT + M|OmniWM menu|
+OPT + `|Drop-down terminal|'
+
+write_keybinds() {
+    local key title note n=10
+    while IFS='|' read -r key title note; do
+        if [[ "$key" == "# "* ]]; then
+            printf '\n[[keybind]]\nheading = %s\norder = %s\n' "$(toml "${key#\# }")" "$n"
+        else
+            printf '\n[[keybind]]\nkey = %s\ntitle = %s\norder = %s\n' "$(toml "$key")" "$(toml "$title")" "$n"
+            [[ -z "$note" ]] || printf 'subtitle = %s\n' "$(toml "$note")"
+        fi
+        n=$((n + 1))
+    done <<<"$KEYBINDS"
+}
+
+# Ondara Menu › Services › OmniWM.
+write_menu() {
+    local sub="Scrolling and tiling, borders and bar in the theme's colors" verb title note sym n=1
+    app >/dev/null || sub="Not installed: brew install --cask $OMNIWM_CASK"
+    mkdir -p "$(dirname "$MENU_FILE")"
+    {
+        printf '# Written by ondara-omniwm; changes here are replaced.\n\n'
+        printf '[[category]]\nid = "services/omniwm"\ntitle = "OmniWM"\nsubtitle = %s\n' "$(toml "$sub")"
+        printf 'icon = "rectangle.split.3x1"\norder = 0\nkeywords = ["omniwm", "window manager", "tiling", "scrolling", "niri"]\n'
+        printf 'running_app = %s\n\n' "$(toml "$OMNIWM_ID")"
+        while IFS='|' read -r verb title note sym; do
+            printf '[[command]]\nid = "ondara-omniwm-%s"\ntitle = %s\nsubtitle = %s\n' "$verb" "$(toml "$title")" "$(toml "$note")"
+            printf 'category = "services/omniwm"\nicon = %s\norder = %s\nkeywords = ["omniwm", "window manager"]\n' "$(toml "$sym")" "$n"
+            printf 'exec = %s\nargs = ["%s"]\n\n' "$(toml "$SELF")" "$verb"
+            n=$((n + 1))
+        done <<EOF
+start|Start|Start OmniWM|play
+stop|Stop|Quit OmniWM|stop
+theme|Match Theme Colors|Border and bar colors from the current Ondara theme again|paintpalette
+EOF
+        printf '[[command]]\nid = "ondara-omniwm-settings"\ntitle = "Edit Settings"\n'
+        printf 'subtitle = "OmniWM'\''s settings.toml; it reloads when saved"\n'
+        printf 'category = "services/omniwm"\nicon = "doc.text"\norder = %s\nkeywords = ["omniwm", "config", "settings"]\n' "$n"
+        printf 'open = %s\n' "$(toml "$SETTINGS")"
+        ! app >/dev/null || write_keybinds
+    } >"$MENU_FILE.tmp.$$"
+    mv -f "$MENU_FILE.tmp.$$" "$MENU_FILE"
+}
+
+case "${1:-}" in
+    start) start ;;
+    stop) quit_omniwm ;;
+    status) echo "omniwm: $(is_running && echo running || echo "not running")" ;;
+    theme) theme ;;
+    restore-borders) restore_borders ;;
+    workspace-keys) workspace_keys ;;
+    restore-workspace-keys) restore_workspace_keys ;;
+    menu) write_menu ;;
+    -h|--help|"") sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//' ;;
+    *) die "unknown command: $1 (try --help)" ;;
+esac
