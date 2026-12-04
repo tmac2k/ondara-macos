@@ -77,6 +77,10 @@ check "wallpaper" same "$(readlink "$CUR/background")" "$THEMES/catppuccin-latte
 
 "$BIN/theme-set" sora >/dev/null
 check "a theme starts on the wallpaper its colors.toml names" same "$(bg)" 0-sora-sky.png
+sora_bgs="$(find "$THEMES/sora/backgrounds" -maxdepth 1 -type f \( -name '*.png' -o -name '*.jpg' -o -name '*.jpeg' \) -exec basename {} \; | LC_ALL=C sort)"
+"$BIN/theme-bg-set" "$THEMES/sora/backgrounds/$(tail -n 1 <<<"$sora_bgs")"
+"$BIN/theme-bg-next" >/dev/null
+check "  but wraps from its last to its first, not back to that one" same "$(bg)" "$(head -n 1 <<<"$sora_bgs")"
 "$BIN/theme-set" "Catppuccin Latte" >/dev/null
 
 echo "3. theme-bg-next cycles and wraps"
@@ -304,6 +308,7 @@ check "a command per theme under Appearance > Themes" same "$(grep -c '^category
 check "the current one is marked" bash -c "grep -A5 'title = \"Neon\"' '$menu' | grep -q 'hint = \"current\"'"
 wallpaper_count="$(find "$THEMES/neon/backgrounds" -maxdepth 1 -type f \( -name '*.png' -o -name '*.jpg' -o -name '*.jpeg' \) | wc -l | tr -d ' ')"
 check "a command per wallpaper" same "$(grep -c 'theme-bg-set' "$menu")" "$wallpaper_count"
+check "Backgrounds comes right after Themes (order 0) in Appearance" same "$(grep -A4 '^id = "appearance/backgrounds"' "$menu" | grep '^order')" "order = 1"
 
 echo "theme-set --external: a theme folder kept elsewhere (Ondara Menu's Omarchy themes)"
 "$BIN/theme-set" gruvbox >/dev/null

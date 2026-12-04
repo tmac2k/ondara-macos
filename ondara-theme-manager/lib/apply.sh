@@ -170,11 +170,12 @@ show_background() {
     fi
 }
 
-# Moves to the next wallpaper of theme $1, wrapping around; the one its
-# colors.toml names (else the first) when the current wallpaper is not one of the theme's. Images are used where
-# they are rather than copied, so each keeps a path macOS can rely on.
+# Moves to the next wallpaper of theme $1, wrapping around to the first; the
+# one its colors.toml names (else the first) when the current wallpaper is not
+# one of the theme's. Images are used where they are rather than copied, so
+# each keeps a path macOS can rely on.
 set_background() {
-    local name="$1" list current next first="" take=0 file start
+    local name="$1" list current next="" first="" found=0 take=0 file start
     list="$(theme_backgrounds "$name")"
     if [[ -z "$list" ]]; then
         # No wallpapers of its own: one drawn from its colors, so a new theme
@@ -183,16 +184,18 @@ set_background() {
         return 0
     fi
     current="$(readlink "$BG_LINK" 2>/dev/null || true)"
-    next=""
-    start="$(theme_wallpaper "$name")"
-    if [[ -n "$start" ]]; then
-        while IFS= read -r file; do [[ "${file##*/}" == "$start" ]] && { first="$file"; break; }; done <<<"$list"
-    fi
     while IFS= read -r file; do
         [[ -n "$first" ]] || first="$file"
         if ((take)); then next="$file"; break; fi
-        [[ "$file" == "$current" ]] && take=1
+        [[ "$file" == "$current" ]] && { found=1; take=1; }
     done <<<"$list"
+    if ((!found)); then
+        # Not one of this theme's: start where its colors.toml says.
+        start="$(theme_wallpaper "$name")"
+        if [[ -n "$start" ]]; then
+            while IFS= read -r file; do [[ "${file##*/}" == "$start" ]] && { first="$file"; break; }; done <<<"$list"
+        fi
+    fi
     show_background "${next:-$first}"
 }
 
@@ -261,7 +264,7 @@ write_menu_commands() {
     tmp="$MENU_COMMANDS.tmp.$$"
     {
         printf '# Written by theme-set; changes here are replaced.\n\n'
-        printf '[[category]]\nid = "appearance/backgrounds"\ntitle = "Backgrounds"\nsubtitle = "Wallpapers of the current theme"\nicon = "photo.on.rectangle"\nkeywords = ["wallpaper", "background", "desktop"]\n\n'
+        printf '[[category]]\nid = "appearance/backgrounds"\ntitle = "Backgrounds"\nsubtitle = "Wallpapers of the current theme"\nicon = "photo.on.rectangle"\norder = 1\nkeywords = ["wallpaper", "background", "desktop"]\n\n'
         while IFS= read -r name; do
             [[ -n "$name" && "$name" != *[[:cntrl:]]* ]] || continue
             printf '[[command]]\nid = "ondara-theme-%s"\ntitle = "%s"\nsubtitle = "Every app and the wallpaper"\ncategory = "appearance/themes"\nicon = "paintpalette"\nkeywords = ["theme", "colors", "wallpaper"]\n' \
