@@ -52,6 +52,7 @@ final class Launcher: NSObject, NSTextFieldDelegate {
     /// The app that was frontmost when the launcher opened.
     private var previousApp: NSRunningApplication?
     private var transientMessage: (String, NSColor)?
+    private var wallpaperRefreshStatus: String?
     private(set) var runFailures: [String] = []
     private var themeErrors: [Diagnostic] = []
     private var hotkeyError: String?
@@ -559,6 +560,7 @@ final class Launcher: NSObject, NSTextFieldDelegate {
             return ("Press ↩ again to confirm “\(what)” · esc to cancel", style.warning)
         }
         if let transientMessage { return transientMessage }
+        if let wallpaperRefreshStatus { return (wallpaperRefreshStatus, style.muted) }
         if let error = hotkeyError ?? commandHotkeyErrors.first { return ("⚠︎ \(error)", style.warning) }
         let errors = store.errors + themeErrors.filter { $0.severity == .error }
         if let first = errors.first {
@@ -710,6 +712,11 @@ final class Launcher: NSObject, NSTextFieldDelegate {
         saveUsageSoon()
         let keepOpen = item.keepOpen && secondary == nil
         let screen = panel.screen
+        if secondary == nil, item.id == "cmd:ondara-theme-bg-refresh", item.source == "ondara",
+           case .exec(let path, _) = action {
+            refreshWallpapers(path: path, title: item.title)
+            return
+        }
         if case .builtin(let name) = action {
             let stays = performBuiltin(name, item: item)
             if keepOpen || stays { refreshMetaSource(); rebuild(); render() } else { hide() }
@@ -721,6 +728,45 @@ final class Launcher: NSObject, NSTextFieldDelegate {
             guard let self, let error else { return }
             self.report(error, screen: screen)
             if case .openApp = action { self.scanApps() }
+        }
+    }
+
+    private func refreshWallpapers(path: String, title: String) {
+        guard wallpaperRefreshStatus == nil else { return }
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ondara-wallpaper-refresh-\(UUID().uuidString)", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
+                                                    attributes: [.posixPermissions: 0o700])
+        } catch {
+            report("Could not start wallpaper refresh: \(error.localizedDescription)", screen: panel.screen)
+            return
+        }
+        let statusFile = directory.appendingPathComponent("status")
+        func readStatus() -> String? {
+            try? String(contentsOf: statusFile, encoding: .utf8).trimmingCharacters(in: .newlines)
+        }
+        transientMessage = nil
+        wallpaperRefreshStatus = "Checking all Ondara themes…"
+        render()
+        let poll = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+                guard let self else { return }
+                if let status = readStatus(), status != self.wallpaperRefreshStatus {
+                    self.wallpaperRefreshStatus = status
+                    if self.panel.isVisible { self.render() }
+                }
+            }
+        }
+        Executor.run(.exec(path: path, args: ["--status-file", statusFile.path]), title: title) { [weak self] error in
+            poll.cancel()
+            let message = readStatus()
+            try? FileManager.default.removeItem(at: directory)
+            guard let self else { return }
+            self.wallpaperRefreshStatus = nil
+            if let error { self.report(error, screen: self.panel.screen) }
+            else { self.show(message: message ?? "Wallpaper refresh complete.", error: false) }
         }
     }
 

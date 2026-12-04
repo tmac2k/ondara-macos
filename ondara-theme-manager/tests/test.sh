@@ -337,6 +337,7 @@ check "the current one is marked" bash -c "grep -A5 'title = \"Neon\"' '$menu' |
 wallpaper_count="$(find "$THEMES/neon/backgrounds" -maxdepth 1 -type f \( -name '*.png' -o -name '*.jpg' -o -name '*.jpeg' \) | wc -l | tr -d ' ')"
 check "a command per wallpaper" same "$(grep -c 'theme-bg-set' "$menu")" "$wallpaper_count"
 check "Backgrounds comes right after Themes (order 0) in Appearance" same "$(grep -A4 '^id = "appearance/backgrounds"' "$menu" | grep '^order')" "order = 1"
+check "Appearance offers Refresh All Wallpapers" same "$(grep -A3 '^id = "ondara-theme-bg-refresh"' "$menu" | tail -n 1)" 'category = "appearance"'
 
 echo "theme-set --external: a theme folder kept elsewhere (Ondara Menu's Omarchy themes)"
 "$BIN/theme-set" gruvbox >/dev/null
@@ -601,6 +602,79 @@ check "  and keeps your settings" has "$HOME/.config/ghostty/config" "font-size 
 check "btop shows the current theme" has "$HOME/.config/btop/btop.conf" 'color_theme = "current"'
 check "  through current.theme" same "$(readlink "$HOME/.config/btop/themes/current.theme")" "$HOME/.config/ondara/current/theme/btop.theme"
 check "the installed commands work" same "$("$HOME/.local/bin/theme-current")" Neon
+
+echo "Refresh Wallpapers adds new built-in images without switching themes"
+refresh="$HOME/.local/bin/theme-bg-refresh"
+installed_menu="$HOME/.config/ondara/menu/commands/themes.toml"
+downloaded="$HOME/.local/state/ondara/downloaded-backgrounds"
+fixture="$WORK/wallpaper-fixture"
+mkdir -p "$fixture/bin" "$HOME/.config/ondara/backgrounds/neon"
+cp "$THEMES/sora/backgrounds/0-sora-sky.png" "$fixture/New View.png"
+cp "$THEMES/gruvbox/backgrounds/0-glow.png" "$fixture/New Glow.png"
+cp "$fixture/New View.png" "$HOME/.config/ondara/backgrounds/neon/Personal.png"
+new_entry() {
+    local path="$1" image="$2" size sha
+    size="$(stat -f %z "$image")"
+    sha="$({ printf 'blob %s\000' "$size"; cat "$image"; } | shasum | cut -d ' ' -f 1)"
+    printf '{"path":"%s","type":"blob","mode":"100644","size":%s,"sha":"%s"}' "$path" "$size" "$sha"
+}
+{
+    printf '{"truncated":false,"tree":['
+    new_entry 'themes/neon/backgrounds/New View.png' "$fixture/New View.png"
+    printf ','
+    new_entry 'themes/gruvbox/backgrounds/New Glow.png' "$fixture/New Glow.png"
+    printf ','
+    new_entry 'themes/unknown/backgrounds/New View.png' "$fixture/New View.png"
+    printf ','
+    new_entry 'themes/neon/neovim.lua' "$fixture/New View.png"
+    printf ']}\n'
+} >"$fixture/tree.json"
+cat >"$fixture/bin/curl" <<'EOF'
+#!/bin/bash
+set -eu
+while (($#)); do
+    case "$1" in
+        --url) url="$2"; shift ;;
+        -o)
+            cp "$REFRESH_FIXTURE/tree.json" "$2"
+            exit
+            ;;
+        --output)
+            case "$url" in
+                'https://raw.githubusercontent.com/tmac2k/ondara-themes/main/themes/neon/backgrounds/New%20View.png')
+                    cp "$REFRESH_FIXTURE/New View.png" "$2" ;;
+                'https://raw.githubusercontent.com/tmac2k/ondara-themes/main/themes/gruvbox/backgrounds/New%20Glow.png')
+                    cp "$REFRESH_FIXTURE/${REFRESH_GLOW_FILE:-New Glow.png}" "$2" ;;
+                *) exit 1 ;;
+            esac
+            shift ;;
+    esac
+    shift
+done
+EOF
+chmod +x "$fixture/bin/curl"
+run_refresh() { PATH="$fixture/bin:$PATH" REFRESH_FIXTURE="$fixture" "$refresh" --status-file "$fixture/status"; }
+installed_background="$HOME/.config/ondara/current/background"
+before_bg="$(readlink "$installed_background")"
+if REFRESH_GLOW_FILE='New View.png' run_refresh >"$WORK/out" 2>"$WORK/err"; then
+    check "rejects wallpaper bytes that differ from the listing" false
+else
+    check "rejects wallpaper bytes that differ from the listing" has "$WORK/err" "listing changed"
+fi
+check "a failed refresh publishes none of the batch" [ ! -e "$downloaded" ]
+run_refresh >"$WORK/out" 2>"$WORK/err"
+check "adds wallpapers for the active theme and other built-in themes" has "$WORK/out" "Added 2 Ondara wallpapers."
+check "reports completion to the menu" has "$fixture/status" "Added 2 Ondara wallpapers."
+check "new wallpaper shows under Backgrounds" has "$installed_menu" 'title = "New View"'
+check "wallpaper in use stays the same" same "$(readlink "$installed_background")" "$before_bg"
+check "personal wallpaper is still listed" has "$installed_menu" 'title = "Personal"'
+check "downloads only wallpapers for installed themes" [ ! -e "$downloaded/unknown" ]
+check "downloaded image matches the source" cmp -s "$fixture/New Glow.png" "$downloaded/gruvbox/New Glow.png"
+run_refresh >"$WORK/out" 2>"$WORK/err"
+check "refreshing again skips existing images" has "$WORK/out" "Ondara wallpapers are up to date."
+rm "$HOME/.config/ondara/backgrounds/neon/Personal.png"
+rmdir "$HOME/.config/ondara/backgrounds/neon"
+
 check "init.lua selects ondara" has "$HOME/.config/nvim/init.lua" 'pcall(vim.cmd.colorscheme, "ondara")'
 check "  and keeps your settings" has "$HOME/.config/nvim/init.lua" "vim.o.number = true"
 check "Neovim starts in neon" same "$(XDG_STATE_HOME="$WORK/nvim-state" XDG_DATA_HOME="$WORK/nvim-data" nvim --headless -c 'lua io.stdout:write(vim.g.colors_name .. " " .. string.format("#%06x", vim.api.nvim_get_hl(0, {name = "Normal"}).fg))' -c q 2>&1 | grep -v 'nice(5)')" "ondara #d1d1d1"

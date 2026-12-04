@@ -83,6 +83,8 @@ default), `catppuccin`, `catppuccin-latte`, `gruvbox`, `rose-pine`, `sora`,
 Solarized, GitHub, One Dark and Light, and more; 33 in all). Ondara Menu can also install the rest of
 [Omarchy's themes](ondara-menu/docs/OMARCHY.md)
 (Appearance › Import Omarchy Themes); they join Ondara's own under Appearance › Themes.
+Use **Appearance › Refresh All Wallpapers** to download new wallpapers
+for the built-in themes while keeping your current background.
 
 ---
 

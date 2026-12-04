@@ -12,6 +12,11 @@ theme-bg-next                # the theme's next wallpaper
 Or pick one in Ondara Menu under **Appearance › Themes** (Ctrl+Option+Shift+Space
 goes straight there), and a wallpaper under **Appearance › Backgrounds**
 (Ctrl+Option+Space). Every theme there styles every app, the menu included.
+Choose **Refresh All Wallpapers** in Appearance to fetch missing images for all
+installed built-in themes from ondara-themes. The menu footer shows the
+refresh status and download count. Your current wallpaper and personal
+wallpapers stay in place. **Refresh Theme** in Themes reapplies your local
+template edits.
 
 The 33 built-in themes, with their palettes, wallpapers and the app
 templates every platform shares, come from
@@ -69,6 +74,7 @@ Each is a small script in `bin/` with a `# ondara:summary=` line on top and
 | `theme-current` | the current theme's display name (`--name` for its folder name) |
 | `theme-bg-next` | the current theme's next wallpaper, wrapping around |
 | `theme-bg-set <image>` | any image as the wallpaper |
+| `theme-bg-refresh` | download missing wallpapers for built-in themes and refresh the menu |
 | `theme-pick`, `theme-bg-pick` | pick in the terminal: fzf with previews when installed, else a numbered menu |
 | `theme-remove <name>` | delete one of your themes |
 | `theme-color <key>` | a color of the current theme; `--all` for the whole palette, `--file` for any colors.toml |
@@ -90,6 +96,7 @@ Each is a small script in `bin/` with a `# ondara:summary=` line on top and
 | `~/.config/ondara/current/theme.external`, `native.name` | the external theme showing (name, label, folder), and the last Ondara theme |
 | `~/.config/ondara/starship/` | Ondara's Starship config, its `init.zsh`, and your prompt settings ([below](#starship)) |
 | `~/.local/state/ondara/vscode.txt` | what Ondara changed in VS Code, so `theme-vscode disable` and uninstall undo exactly that |
+| `~/.local/state/ondara/downloaded-backgrounds/<name>/` | wallpapers fetched by Refresh All Wallpapers |
 | `~/.config/ondara/menu/commands/themes.toml` | the Appearance › Themes and Backgrounds lists in Ondara Menu |
 | `~/.local/state/ondara/`, `~/.cache/ondara/` | locks, and the pickers' thumbnails |
 

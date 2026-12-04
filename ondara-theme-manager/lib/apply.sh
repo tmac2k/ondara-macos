@@ -272,6 +272,7 @@ write_menu_commands() {
             printf 'exec = "%s"\nargs = ["%s"]\n\n' "$(toml_escape "$bin/theme-set")" "$(toml_escape "$name")"
         done < <(theme_names)
         printf '[[command]]\nid = "ondara-theme-bg-next"\ntitle = "Next Background"\ncategory = "appearance/backgrounds"\nicon = "arrow.right.circle"\norder = -2\nkeep_open = true\nexec = "%s"\n\n' "$(toml_escape "$bin/theme-bg-next")"
+        printf '[[command]]\nid = "ondara-theme-bg-refresh"\ntitle = "Refresh All Wallpapers"\nsubtitle = "Download missing wallpapers for all built-in themes"\ncategory = "appearance"\nicon = "arrow.clockwise"\nkeywords = ["update", "download", "themes"]\norder = -1\nkeep_open = true\nexec = "%s"\nargs = ["--notify"]\n\n' "$(toml_escape "$bin/theme-bg-refresh")"
         printf '[[command]]\nid = "ondara-theme-refresh"\ntitle = "Refresh Theme"\nsubtitle = "Apply template edits"\ncategory = "appearance/themes"\nicon = "arrow.clockwise"\norder = 100\nexec = "%s"\n\n' "$(toml_escape "$bin/theme-refresh")"
         if [[ -n "$current" ]]; then
             # In the order theme-bg-next goes through them, not by title.

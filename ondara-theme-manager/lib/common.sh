@@ -43,6 +43,7 @@ BG_LINK="$CURRENT/background"
 MENU_COMMANDS="$ONDARA_CONFIG/menu/commands/themes.toml"
 
 STATE="${ONDARA_THEME_STATE_DIR:-$HOME/.local/state/ondara}"
+DOWNLOADED_BACKGROUNDS="$STATE/downloaded-backgrounds"
 CACHE="${ONDARA_THEME_CACHE_DIR:-$HOME/.cache/ondara}"
 PREVIEWS="$CACHE/theme-selector/previews"
 
@@ -204,31 +205,27 @@ theme_wallpaper() {
     fi
 }
 
-# The wallpapers of a theme: its own backgrounds/ and your folder for it. A
-# built-in image is used where it is installed, a user image where you keep
-# it, so macOS always gets a path that stays put.
+# The wallpapers of a theme use stable paths: your files, downloaded images,
+# and the bundled backgrounds. A user theme's image overlays the same filename.
 theme_backgrounds() {
-    local name="$1" list="" file base dir
+    local name="$1" file dir
     # An external theme's wallpapers are used where its provider keeps them.
     if dir="$(external_theme_dir "$name")"; then
         { images_in "$dir/backgrounds"; images_in "$USER_BACKGROUNDS/$name"; } | while IFS= read -r file; do printf '%s\t%s\n' "${file##*/}" "$file"; done \
             | LC_ALL=C sort -t $'\t' -k1,1 -k2,2 | cut -f2
         return 0
     fi
-    if [[ -d "$USER_THEMES/$name/backgrounds" ]]; then
-        list="$(images_in "$USER_THEMES/$name/backgrounds")"
-    fi
-    if [[ -d "$BUILTIN_THEMES/$name/backgrounds" ]]; then
-        # A user image with the same file name overlays the built-in one.
-        while IFS= read -r file; do
-            [[ -n "$file" ]] || continue
-            base="${file##*/}"
-            [[ -f "$USER_THEMES/$name/backgrounds/$base" && ! -L "$USER_THEMES/$name/backgrounds/$base" ]] && continue
-            list="$list"$'\n'"$file"
-        done < <(images_in "$BUILTIN_THEMES/$name/backgrounds")
-    fi
-    list="$list"$'\n'"$(images_in "$USER_BACKGROUNDS/$name")"
-    printf '%s\n' "$list" | awk 'NF' | while IFS= read -r file; do printf '%s\t%s\n' "${file##*/}" "$file"; done \
+    {
+        {
+            images_in "$USER_THEMES/$name/backgrounds"
+            if dir="$(builtin_theme_dir "$name")"; then
+                # If a later install bundles a downloaded image, keep its path.
+                images_in "$DOWNLOADED_BACKGROUNDS/$name"
+                images_in "$dir/backgrounds"
+            fi
+        } | awk '{ name = $0; sub(/^.*\//, "", name) } !seen[name]++'
+        images_in "$USER_BACKGROUNDS/$name"
+    } | while IFS= read -r file; do printf '%s\t%s\n' "${file##*/}" "$file"; done \
         | LC_ALL=C sort -t $'\t' -k1,1 -k2,2 | cut -f2
 }
 
