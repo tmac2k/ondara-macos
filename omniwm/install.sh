@@ -10,7 +10,7 @@
 #                                             Ondara Menu › Services › OmniWM (start, stop,
 #                                             match theme borders, edit settings) and
 #                                             OmniWM's keys under Keybinds
-#   ~/.config/omniwm/settings.toml            Ctrl+Option+Left / Right for previous / next
+#   ~/.config/omniwm/settings.luau            Ctrl+Option+Left / Right for previous / next
 #                                             workspace, when those are free
 #   ~/.config/omniwm/shell/widgets/apple-menu Ondara's logo in OmniWM's menu bar, only
 #                                             when asked for (still opens the Apple menu)
@@ -20,7 +20,7 @@
 # in its settings; a login agent that started it before is removed. macOS asks
 # once to allow OmniWM in Privacy & Security ›
 # Accessibility (and Input Monitoring).
-# OmniWM needs macOS 26 or later on Apple silicon, and version 0.8 or later;
+# OmniWM needs macOS 26 or later on Apple silicon, and version 0.9 or later;
 # one Ondara installed is upgraded to it.
 #
 # Usage: ./install.sh [--dry-run] [--only LIST]
@@ -96,7 +96,7 @@ if wants omniwm; then
             echo "  ~  OmniWM ($(omniwm_app_version) → $OMNIWM_MIN_VERSION or later, brew upgrade --cask $OMNIWM_CASK)"
             run "$brew" upgrade --cask "$OMNIWM_CASK" || echo "  !  could not upgrade OmniWM; run: brew upgrade --cask $OMNIWM_CASK" >&2
         else
-            echo "  !  OmniWM $(omniwm_app_version) is older than $OMNIWM_MIN_VERSION, which Ondara needs for its menu bar" >&2
+            echo "  !  OmniWM $(omniwm_app_version) is older than $OMNIWM_MIN_VERSION, which Ondara needs for its menu bar and settings" >&2
             todo+=("Upgrade OmniWM to $OMNIWM_MIN_VERSION or later (its own updater, or brew upgrade --cask $OMNIWM_CASK if Homebrew installed it); Ondara did not install this copy, so it leaves it to you.")
         fi
     else
@@ -134,7 +134,7 @@ if wants omniwm; then
     else
         echo "  ▶  starting OmniWM (allow it in Privacy & Security › Accessibility if macOS asks)"
         "$OMNIWM_BIN" start || echo "  !  could not start OmniWM; open it from Applications" >&2
-        # OmniWM writes settings.toml on its first start; then the border gets the theme's
+        # OmniWM writes settings.luau on its first start; then the border gets the theme's
         # colors and the workspace keys go in.
         for ((i=0; i<40; i++)); do [[ -f "$OMNIWM_SETTINGS" ]] && break; sleep 0.25; done
         if [[ -f "$OMNIWM_SETTINGS" ]]; then

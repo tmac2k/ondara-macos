@@ -17,7 +17,7 @@
 #   {{ omniwm_borders key fallback }}   OmniWM's [borders.color] table (the
 #                        first color), and a [borders.gradient] when there
 #                        are two or more
-#   {{ omniwm_color table c }}          c as an OmniWM settings.toml color
+#   {{ omniwm_color table c }}          c as an OmniWM color table (in TOML; ondara-omniwm writes it as Luau)
 #                        table named table (workspaceBar.textColor)
 #
 # A gradient helper reads key as "colors... angle" (hyprland_active_border);
@@ -105,7 +105,7 @@ function gradient(key, fallback,   spec, n, i, parts, t, h) {
     return GN > 0
 }
 
-# A color as an OmniWM settings.toml color table: 0.0-1.0 floats.
+# A color as an OmniWM color table: 0.0-1.0 floats, in TOML that ondara-omniwm turns into Luau.
 function omniwm_color(table, c, a) {
     return "[" table "]\n" \
         sprintf("alpha = %.4f\nblue = %.4f\ngreen = %.4f\nred = %.4f", hexval(a) / 255,

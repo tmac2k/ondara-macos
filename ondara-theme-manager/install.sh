@@ -4,7 +4,7 @@
 # Gruvbox, Rosé Pine, Sora, and the rest), and the wiring that makes each app follow the current theme:
 #   Ghostty             a line in its config that reads the theme's colors
 #   Ondara Menu         its theme set to "ondara", plus a Desktop Themes list
-#   OmniWM              its focus border colors in settings.toml (ondara-omniwm)
+#   OmniWM              its focus border colors in settings.luau (ondara-omniwm)
 #   Neovim and Vim      an "ondara" colorscheme, selected in
 #                       init.lua (or LazyVim's plugins) and ~/.vimrc
 #   VS Code             a "Ondara" color theme drawn from the theme, in

@@ -54,7 +54,7 @@ Pick any mix of these when you install. **Ondara Core** is on by default.
 
 | Category | Includes |
 | --- | --- |
-| 🧩 **Ondara Core** | Ondara Menu (launcher), [OmniWM](https://github.com/BarutSRB/OmniWM) tiling window manager with an optional [Ondara menu bar logo](omniwm/README.md#menu-bar-logo) and a speaker icon for volume, the Ghostty terminal, btop, htop, the Starship prompt, the theme manager and its themes, and Homebrew if you don't have it |
+| 🧩 **Ondara Core** | Ondara Menu (launcher), [OmniWM](https://github.com/OmniNull/OmniWM) tiling window manager with an optional [Ondara menu bar logo](omniwm/README.md#menu-bar-logo) and a speaker icon for volume, the Ghostty terminal, btop, htop, the Starship prompt, the theme manager and its themes, and Homebrew if you don't have it |
 | 🛠 **Developer** | Neovim set up as an IDE for Java, JavaScript/TypeScript, Node, and AWS ([LazyVim](https://www.lazyvim.org)), Node.js, Java 25 (Temurin), Rancher Desktop, and VS Code in your theme's colors |
 | 🎮 **Gaming** | Moonlight, plus a mouse profile with no acceleration that applies only inside Moonlight (LinearMouse) |
 | 🌐 **Other** | Firefox |
@@ -86,7 +86,8 @@ for the built-in themes while keeping your current background.
 ## Requirements
 
 - **macOS**. OmniWM needs **macOS 26 or later on Apple silicon**, and version
-  **0.8 or later** for its own menu bar; Ondara upgrades a copy it installed.
+  **0.9 or later** for its own menu bar and Luau settings; Ondara upgrades a
+  copy it installed.
   On any other Mac, Ondara installs everything except the window manager.
 - **An administrator account**, if Homebrew isn't installed yet. Homebrew's
   installer asks for your password once, and may add the Xcode Command Line

@@ -2,12 +2,12 @@
 # the theme's bar_text (its cyan unless it names another), and the bar's
 # background in its bar_background (black for a dark theme, white for a light
 # one, unless it names another).
-# ondara-omniwm puts the border tables in ~/.config/omniwm/settings.toml and
-# the text color in the default profile of ~/.config/omniwm/shell/shell.toml,
-# in place of the colors there; theme-set runs it. Border width and glow stay
-# as you set them in OmniWM. [shell.theme] becomes the shell theme
-# ~/.config/omniwm/shell/themes/ondara.toml, which that profile uses and
-# fills the bar with; OmniWM's light or dark appearance follows its mode.
+# ondara-omniwm turns these tables into Luau: the border colors go in
+# ~/.config/omniwm/settings.luau and the text color in the profile in use in
+# ~/.config/omniwm/shell/shell.luau, in place of the colors there; theme-set
+# runs it. Border width and glow stay as you set them in OmniWM.
+# [shell.theme] becomes the shell theme ~/.config/omniwm/shell/themes/ondara.luau,
+# which that profile uses and fills the bar with.
 {{ omniwm_borders hyprland_active_border accent }}
 
 {{ omniwm_color workspaceBar.textColor bar_text }}

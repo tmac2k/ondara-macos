@@ -5,15 +5,16 @@
 OMNIWM_APP_NAME="OmniWM.app"
 OMNIWM_ID="com.barut.OmniWM"
 OMNIWM_CASK="omniwm"
-# OmniWM 0.8 and later draw their own menu bar, which Ondara uses.
-OMNIWM_MIN_VERSION="0.8"
+# OmniWM 0.8 and later draw their own menu bar, which Ondara uses, and 0.9 and
+# later keep their settings in Luau (settings.luau), which ondara-omniwm writes.
+OMNIWM_MIN_VERSION="0.9"
 OMNIWM_BIN="$HOME/.local/bin/ondara-omniwm"
 # The login agent older Ondara installs used to start OmniWM (ondara-omniwm login).
 # OmniWM now starts at login by its own setting; install.sh and uninstall.sh remove this.
 OMNIWM_AGENT_LABEL="io.github.tmac2k.ondara.omniwm-login"
 OMNIWM_AGENT_PLIST="$HOME/Library/LaunchAgents/$OMNIWM_AGENT_LABEL.plist"
 OMNIWM_MENU_FILE="${ONDARA_CONFIG:-$HOME/.config/ondara}/menu/commands/omniwm.toml"
-OMNIWM_SETTINGS="${XDG_CONFIG_HOME:-$HOME/.config}/omniwm/settings.toml"
+OMNIWM_SETTINGS="${XDG_CONFIG_HOME:-$HOME/.config}/omniwm/settings.luau"
 
 # Ondara's widgets for OmniWM's menu bar, each in the shell's top-level widgets
 # folder, where OmniWM uses it over its own widget of the same name: apple-menu
@@ -36,14 +37,16 @@ OMNIWM_LOGO_RETIRED=(ondara-image-button.luau ondara-colorful-apple.png ondara-r
 OMNIWM_VOLUME_WIDGET="$OMNIWM_WIDGETS_DIR/volume/init.luau"
 
 # One <key>|<value> line per fact: cask (Ondara installed OmniWM with Homebrew).
-# borders-before.toml is the border colors settings.toml had before Ondara's
-# theme first changed them, and text-before.toml the workspace bar's text color
-# (empty when there was none); ondara-omniwm restore-borders puts them back.
+# omniwm-before holds the values settings.luau and shell.luau had before
+# Ondara's theme first changed them (border colors, the bar's text color, shell
+# theme and fill), one file each; ondara-omniwm restore-borders puts them back.
 OMNIWM_STATE_DIR="${ONDARA_STATE_DIR:-$HOME/Library/Application Support/ondara}"
 OMNIWM_MANIFEST="$OMNIWM_STATE_DIR/omniwm-installed.txt"
+OMNIWM_BEFORE_DIR="$OMNIWM_STATE_DIR/omniwm-before"
+# What Ondara kept while OmniWM read TOML (0.8 and earlier); ondara-omniwm turns
+# them into omniwm-before files.
 OMNIWM_BORDERS_BEFORE="$OMNIWM_STATE_DIR/omniwm-borders-before.toml"
 OMNIWM_TEXT_BEFORE="$OMNIWM_STATE_DIR/omniwm-text-before.toml"
-# The shell theme, bar fill, and appearance from before Ondara's bar background.
 OMNIWM_SHELL_BEFORE="$OMNIWM_STATE_DIR/omniwm-shell-before.tsv"
 # The next / previous workspace keys Ondara set; ondara-omniwm restore-workspace-keys takes them off.
 OMNIWM_WORKSPACE_KEYS="$OMNIWM_STATE_DIR/omniwm-workspace-keys.txt"
@@ -85,7 +88,7 @@ omniwm_version_at_least() {
 }
 
 # Whether the installed OmniWM is $OMNIWM_MIN_VERSION or later, which Ondara
-# needs for its own menu bar.
+# needs for its own menu bar and its Luau settings.
 omniwm_version_ok() {
     local v
     v="$(omniwm_app_version)" && [[ -n "$v" ]] && omniwm_version_at_least "$v" "$OMNIWM_MIN_VERSION"

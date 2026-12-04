@@ -1,11 +1,14 @@
 # OmniWM
 
-[OmniWM](https://github.com/BarutSRB/OmniWM) is Ondara's window manager. It
+[OmniWM](https://github.com/OmniNull/OmniWM) is Ondara's window manager. It
 does niri-style scrolling columns and dwindle tiling, and it draws its own
 border around the focused window. It needs macOS 26 or later on Apple silicon,
-and version 0.8 or later, for its own menu bar. A copy Ondara installed is upgraded to 0.8 automatically; one you
+and version 0.9 or later: 0.8 brought its own menu bar, and 0.9 moved its
+settings from TOML to Luau (`settings.luau` and `shell/shell.luau`), which is
+what Ondara writes. A copy Ondara installed is upgraded to 0.9 automatically; one you
 installed yourself is left for you to upgrade (its own updater, or
-`brew upgrade --cask omniwm` if you used Homebrew).
+`brew upgrade --cask omniwm` if you used Homebrew). Until then, switching
+themes leaves OmniWM's colors alone and says why.
 
 ```sh
 ./install.sh     # or: ./install.sh --dry-run
@@ -19,7 +22,7 @@ installed yourself is left for you to upgrade (its own updater, or
 | --- | --- |
 | OmniWM | `/Applications/OmniWM.app`, from Homebrew (`brew install --cask omniwm`) unless it is already on the Mac |
 | `ondara-omniwm` | `~/.local/bin`: start, stop, status, theme, restore-borders, menu. A command that runs and exits; nothing of Ondara's runs in the background |
-| Workspace keys | Ctrl+Option+Left / Right for previous / next workspace, in `~/.config/omniwm/settings.toml` |
+| Workspace keys | Ctrl+Option+Left / Right for previous / next workspace, in `~/.config/omniwm/settings.luau` |
 | Ondara Menu | Services › OmniWM: Start, Stop, Match Theme Colors, Edit Settings, and OmniWM's keys in Keybinds (`~/.config/ondara/menu/commands/omniwm.toml`) |
 | Menu bar logo | Only if you choose it: Ondara's logo, in `~/.config/omniwm/shell/widgets/apple-menu` |
 | Volume icon | In OmniWM's menu bar, the speaker icon without the percentage (`~/.config/omniwm/shell/widgets/volume`) |
@@ -85,7 +88,7 @@ widget of your own is never replaced or removed.
 
 Ondara Menu › Keybinds lists OmniWM's hotkeys. Ondara leaves the defaults as
 they are and adds two that OmniWM leaves unassigned: Ctrl+Option+Left and Right
-for the previous and next workspace. OmniWM writes `settings.toml` on its first
+for the previous and next workspace. OmniWM writes `settings.luau` on its first
 start, so `ondara-omniwm workspace-keys` sets them after that. It sets each one
 once, and only if that hotkey is unassigned and no other hotkey uses the key, so
 your own choices stay. `~/Library/Application Support/ondara/omniwm-workspace-keys.txt`
@@ -101,15 +104,21 @@ The theme manager renders `~/.config/ondara/current/theme/omniwm.toml` from
 its accent) becomes OmniWM's `[borders.color]` (the first color) and, when
 there are two colors, a `[borders.gradient]` from top left to bottom right.
 On every switch, `theme-set` runs `ondara-omniwm theme`. That command
-replaces only those color tables in `~/.config/omniwm/settings.toml`
-(`[borders.color]`, `[borders.darkColor]`, `[borders.gradient...]`) and
-writes the file atomically, and OmniWM reloads it. The border width, glow,
-and everything else stay as you set them. A fragment holding anything but
-border colors is refused.
+changes only those values in `~/.config/omniwm/settings.luau`
+(`borders.color` and `borders.gradient`, and it takes out a
+`borders.darkColor` that would show over them) and writes the file
+atomically, and OmniWM reloads it. It changes them in place, the way OmniWM's
+own Settings window does, so the border width, glow, everything else, and any
+code and comments of yours stay as they are. A fragment holding anything but
+border colors is refused. If `settings.luau` is a link to your dotfiles, the
+file it points to is changed and the link stays.
 
-The colors settings.toml had before Ondara first changed them are kept in
-`~/Library/Application Support/ondara/omniwm-borders-before.toml`.
-Uninstalling OmniWM's part of Ondara, or the theme manager, puts them back.
+The values settings.luau and shell.luau had before Ondara first changed them
+are kept in `~/Library/Application Support/ondara/omniwm-before/`, one file
+each. Uninstalling OmniWM's part of Ondara, or the theme manager, puts them
+back. Colors an older Ondara kept while OmniWM read TOML
+(`omniwm-borders-before.toml`, `omniwm-text-before.toml`,
+`omniwm-shell-before.tsv`) are moved there the first time it runs with 0.9.
 
 ## The bar's background from the theme
 
@@ -117,16 +126,17 @@ The same `omniwm.toml` carries a `[shell.theme]` table: the theme's mode and
 a palette for OmniWM's shell, whose `background` is the theme's
 `bar_background`. That is black for a dark theme and white for a light one,
 unless the theme's `colors.toml` names another. `ondara-omniwm theme` writes
-it as the shell theme `~/.config/omniwm/shell/themes/ondara.toml`, has the
-default profile in `shell.toml` use it (`theme = "ondara"`), and fills the
-bar with its background (`barFill = "background"`). The bar's popups take
+it as the shell theme `~/.config/omniwm/shell/themes/ondara.luau`, has the
+shell profile in use in `shell.luau` (its `profile`, or `default`) use it
+(`theme = "ondara"`), and fills the bar with its background
+(`barFill = "background"`). The theme's `bar_text` goes in the same profile's
+`workspaceBar.textColor` (OmniWM's Custom Text Color). The bar's popups take
 their colors from the same shell theme. How solid the bar is stays with
 OmniWM's Background Opacity.
 
-OmniWM's own appearance (`[appearance] mode` in `settings.toml`) switches to
-dark or light with the theme. An appearance set to follow macOS stays as it
-is, since `theme-set` switches macOS too.
+OmniWM 0.9 no longer has a light or dark setting of its own: it follows
+macOS, which `theme-set` switches with the theme.
 
-The theme, bar fill, and appearance from before Ondara are kept in
-`~/Library/Application Support/ondara/omniwm-shell-before.tsv`, and
-uninstalling puts them back and removes `ondara.toml`.
+Uninstalling puts the profile's theme, bar fill, and text color back as they
+were and removes `ondara.luau`. OmniWM 0.9 no longer reads TOML shell themes,
+so the `ondara.toml` an older Ondara wrote is removed too.

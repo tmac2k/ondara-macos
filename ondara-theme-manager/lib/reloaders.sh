@@ -49,9 +49,10 @@ reload_btop() {
     fi
 }
 
-# OmniWM keeps its border colors in ~/.config/omniwm/settings.toml and reloads
-# that file when it changes: ondara-omniwm puts current/theme/omniwm.toml's
-# colors there, whether OmniWM runs or not.
+# OmniWM (0.9 and later) keeps its border colors in ~/.config/omniwm/settings.luau
+# and the bar's in shell/shell.luau, and reloads them when they change:
+# ondara-omniwm puts current/theme/omniwm.toml's colors there, whether OmniWM
+# runs or not.
 reload_omniwm() {
     local bin="$HOME/.local/bin/ondara-omniwm"
     [[ -x "$bin" ]] || return 0

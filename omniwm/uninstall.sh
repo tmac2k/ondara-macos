@@ -6,7 +6,7 @@
 # the colors it had before Ondara's theme, and the workspace keys Ondara set come
 # off unless you have changed them. OmniWM itself is quit and
 # uninstalled only when Ondara installed it; one you installed yourself stays,
-# and so does its settings.toml.
+# and so do its settings (settings.luau).
 #
 # An older login agent and an OmniWM Ondara installed are stopped before
 # anything is removed.
@@ -33,7 +33,7 @@ esac
 run() { if ((DRY_RUN)); then echo "    would run: $*"; else "$@"; fi; }
 
 if [[ ! -s "$OMNIWM_MANIFEST" && ! -e "$OMNIWM_BIN" && ! -e "$OMNIWM_AGENT_PLIST" && ! -e "$OMNIWM_MENU_FILE" \
-      && ! -s "$OMNIWM_BORDERS_BEFORE" && ! -e "$OMNIWM_TEXT_BEFORE" && ! -e "$OMNIWM_SHELL_BEFORE" && ! -e "$OMNIWM_WORKSPACE_KEYS" ]] \
+      && ! -e "$OMNIWM_BEFORE_DIR" && ! -s "$OMNIWM_BORDERS_BEFORE" && ! -e "$OMNIWM_TEXT_BEFORE" && ! -e "$OMNIWM_SHELL_BEFORE" && ! -e "$OMNIWM_WORKSPACE_KEYS" ]] \
       && ! omniwm_logo_ours && ! omniwm_widget_ours volume; then
     echo "  =  no omniwm installed"
     exit 0
@@ -66,7 +66,7 @@ fi
 ((STOP_ONLY == 0)) || exit 0
 
 # The colors from before Ondara's theme, while ondara-omniwm is still here.
-if [[ -s "$OMNIWM_BORDERS_BEFORE" || -e "$OMNIWM_TEXT_BEFORE" || -e "$OMNIWM_SHELL_BEFORE" ]]; then
+if [[ -e "$OMNIWM_BEFORE_DIR" || -s "$OMNIWM_BORDERS_BEFORE" || -e "$OMNIWM_TEXT_BEFORE" || -e "$OMNIWM_SHELL_BEFORE" ]]; then
     echo "  ↩  OmniWM's border and bar colors (from before Ondara's theme)"
     if [[ -x "$OMNIWM_BIN" ]]; then run "$OMNIWM_BIN" restore-borders || echo "  !  could not put OmniWM's colors back" >&2
     else run "$HERE/bin/ondara-omniwm" restore-borders || echo "  !  could not put OmniWM's colors back" >&2; fi

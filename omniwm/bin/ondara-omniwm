@@ -8,25 +8,27 @@
 #   ondara-omniwm status           whether OmniWM runs
 #   ondara-omniwm theme            put the Ondara theme's border and bar colors in OmniWM's settings
 #   ondara-omniwm restore-borders  put back the colors OmniWM had before Ondara
-#   ondara-omniwm workspace-keys   once, give next / previous workspace Ondara's keys in settings.toml
+#   ondara-omniwm workspace-keys   once, give next / previous workspace Ondara's keys in settings.luau
 #   ondara-omniwm restore-workspace-keys
 #                                  take those keys off again, unless you have changed them
 #   ondara-omniwm menu             rewrite the Ondara Menu entries (Services › OmniWM, and
 #                                  its keys under Keybinds)
 #
-# The theme's colors come from ~/.config/ondara/current/theme/omniwm.toml,
-# which theme-set renders; theme-set runs "ondara-omniwm theme". Only the
-# border colors in settings.toml change ([borders.color] and, for a gradient,
-# [borders.gradient]); the border width, glow, and everything else stay as you
-# set them. The workspace bar's text color ([workspaceBar.textColor], OmniWM's
-# Custom Text Color) goes to the default shell profile in shell/shell.toml,
-# where OmniWM keeps it. The bar's background comes from the theme's
-# [shell.theme] table: it becomes the shell theme shell/themes/ondara.toml,
-# which that profile then uses (theme = "ondara") and fills the bar with
+# OmniWM 0.9 and later keep their settings in Luau: settings.luau, and
+# shell/shell.luau for the menu bar. The theme's colors come from
+# ~/.config/ondara/current/theme/omniwm.toml, which theme-set renders; theme-set
+# runs "ondara-omniwm theme". Only the border colors in settings.luau change
+# (borders.color, and borders.gradient for a gradient); the border width, glow,
+# and everything else stay as you set them. The workspace bar's text color
+# (workspaceBar.textColor, OmniWM's Custom Text Color) goes to the shell profile
+# in use in shell/shell.luau. The bar's background comes from the theme's
+# [shell.theme] table: it becomes the shell theme shell/themes/ondara.luau, which
+# that profile then uses (theme = "ondara") and fills the bar with
 # (barFill = "background"), black for a dark theme and white for a light one
-# unless the theme names another bar_background. OmniWM's own light or dark
-# appearance follows the theme's mode, unless it is set to follow macOS.
-# OmniWM reloads both files when they change.
+# unless the theme names another bar_background. Values are changed in place,
+# the way OmniWM's Settings window changes them, so your own code and comments
+# stay; the values there before Ondara are kept, and restore-borders puts them
+# back. OmniWM reloads both files when they change.
 # Runs on the Bash 3.2 that ships with macOS.
 set -euo pipefail
 
@@ -35,20 +37,24 @@ OMNIWM_CASK="omniwm"
 ONDARA_CONFIG="${ONDARA_CONFIG_DIR:-$HOME/.config/ondara}"
 THEME_FILE="$ONDARA_CONFIG/current/theme/omniwm.toml"
 MENU_FILE="$ONDARA_CONFIG/menu/commands/omniwm.toml"
-SETTINGS="${XDG_CONFIG_HOME:-$HOME/.config}/omniwm/settings.toml"
-SHELL_TOML="${XDG_CONFIG_HOME:-$HOME/.config}/omniwm/shell/shell.toml"
-TEXT_TABLE="profiles.default.workspaceBar.textColor"
+OMNIWM_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/omniwm"
+SETTINGS="$OMNIWM_CONFIG/settings.luau"
+SHELL_LUAU="$OMNIWM_CONFIG/shell/shell.luau"
+# What OmniWM 0.8 and earlier read; 0.9 converts them once and then ignores them.
+SETTINGS_TOML="$OMNIWM_CONFIG/settings.toml"
 STATE_DIR="${ONDARA_STATE_DIR:-$HOME/Library/Application Support/ondara}"
-BORDERS_BEFORE="$STATE_DIR/omniwm-borders-before.toml"
-# The bar's text color shell.toml had before Ondara; empty when it had none.
-TEXT_BEFORE="$STATE_DIR/omniwm-text-before.toml"
-# The shell theme Ondara writes, and the profile that uses it.
+# The values from before Ondara changed them, one file per value:
+# <settings|shell>@<path>.luau holds it as a Luau expression, and is empty when
+# the value was not set.
+BEFORE_DIR="$STATE_DIR/omniwm-before"
+# The shell theme Ondara writes, and the first line that marks it as Ondara's.
 SHELL_THEME="ondara"
-PROFILE_TABLE="profiles.default"
-BAR_TABLE="profiles.default.workspaceBar"
-# The theme, bar fill, and appearance lines from before Ondara: one
-# <key><TAB><line> each, the line empty when there was none.
-SHELL_BEFORE="$STATE_DIR/omniwm-shell-before.tsv"
+MARK="-- Written by ondara-omniwm from the Ondara theme; changes here are replaced."
+# What Ondara kept while OmniWM read TOML (0.8 and earlier). The first theme or
+# restore-borders under 0.9 turns them into $BEFORE_DIR files.
+LEGACY_BORDERS="$STATE_DIR/omniwm-borders-before.toml"
+LEGACY_TEXT="$STATE_DIR/omniwm-text-before.toml"
+LEGACY_SHELL="$STATE_DIR/omniwm-shell-before.tsv"
 # Written once workspace-keys has run: the hotkey ids it changed, one per line.
 WORKSPACE_KEYS_SET="$STATE_DIR/omniwm-workspace-keys.txt"
 SELF="$HOME/.local/bin/ondara-omniwm"
@@ -84,11 +90,216 @@ start() {
     open "$path"
 }
 
-# --- the theme's border colors -------------------------------------------------
+# The file $1 itself, following a link to where it really is.
+real_path() {
+    local path="$1" link
+    while [[ -L "$path" ]]; do
+        link="$(readlink "$path")"
+        case "$link" in /*) path="$link" ;; *) path="$(dirname "$path")/$link" ;; esac
+    done
+    printf '%s' "$path"
+}
+
+# Fails, with what to do, when only an OmniWM older than 0.9 has written
+# settings: those read settings.toml, which Ondara no longer writes.
+need_luau() {
+    [[ -f "$(real_path "$SETTINGS")" || ! -f "$(real_path "$SETTINGS_TOML")" ]] && return 0
+    die "OmniWM keeps its settings in settings.toml, so it is older than 0.9; Ondara needs 0.9 or later (brew upgrade --cask $OMNIWM_CASK, or OmniWM's own updater)"
+}
+
+# --- Luau settings ---------------------------------------------------------------
+
+# Reads and changes one value in a Luau settings file the way OmniWM writes
+# them: one key per line, a table opened by "key = {" and closed by "}," on a
+# line of its own. A path names a value by its keys from the outermost table,
+# such as borders.color; the outermost table is the one "local x = {" or
+# "return {" opens. A value is a Luau expression, its lines indented from
+# column 0 and its last line without a comma.
+#   get: prints the value at the path; nothing when it is not set.
+#   set: writes the file with the value at the path replaced by the one in the
+#        file $value (taken out when that file is empty), or added at the end
+#        of the table that holds it. Fails with status 3 when that table is not
+#        there.
+LUAU_AWK='
+function keyof(line,   k) {
+    k = line; sub(/^[ \t]+/, "", k)
+    if (match(k, /^[A-Za-z_][A-Za-z0-9_]*[ \t]*=/)) { k = substr(k, 1, RLENGTH); sub(/[ \t]*=$/, "", k); return k }
+    if (match(k, /^\["[^"]*"\][ \t]*=/)) { k = substr(k, 3, RLENGTH - 2); sub(/"\][ \t]*=$/, "", k); return k }
+    return ""
+}
+function indent(line) { match(line, /^[ \t]*/); return substr(line, 1, RLENGTH) }
+function here(   p, i) { p = ""; for (i = 2; i <= depth; i++) p = p (p == "" ? "" : ".") name[i]; return p }
+function full(k,   p) { p = here(); return p == "" ? k : p "." k }
+function lkey(k) {
+    if (k ~ /^(and|break|do|else|elseif|end|false|for|function|if|in|local|nil|not|or|repeat|return|then|true|until|while)$/ || k !~ /^[A-Za-z_][A-Za-z0-9_]*$/)
+        return "[\"" k "\"]"
+    return k
+}
+function put(pad,   i) {
+    for (i = 1; i <= nv; i++) print (i == 1 ? pad lkey(leaf) " = " : pad) V[i] (i == nv ? "," : "")
+    done = 1
+}
+BEGIN {
+    leaf = path; sub(/^.*\./, "", leaf)
+    parent = path; if (parent ~ /\./) sub(/\.[^.]*$/, "", parent); else parent = ""
+    nv = 0
+    if (mode == "set") while ((getline l < value) > 0) V[++nv] = l
+}
+skip {
+    if (/^[ \t]*\{[ \t]*$/ || (keyof($0) != "" && /=[ \t]*\{[ \t]*$/)) skip++
+    else if (/^[ \t]*\}[ \t]*,?[ \t]*$/) skip--
+    if (mode == "get") {
+        l = $0; if (substr(l, 1, length(cut)) == cut) l = substr(l, length(cut) + 1)
+        if (skip == 0) { sub(/,[ \t]*$/, "", l); print l; found = 1; exit }
+        print l
+    }
+    next
+}
+/^[ \t]*(--.*)?$/ { if (mode == "set") print; next }
+depth == 0 {
+    if (/^(local[ \t]+[A-Za-z_][A-Za-z0-9_]*([ \t]*:[ \t]*[A-Za-z_][A-Za-z0-9_.]*)?[ \t]*=|return)[ \t]*\{[ \t]*$/) {
+        depth = 1; pad[1] = indent($0); child[1] = ""
+    }
+    if (mode == "set") print
+    next
+}
+/^[ \t]*\}[ \t]*,?[ \t]*$/ {
+    if (mode == "set" && !done && here() == parent) {
+        if (nv) put(child[depth] != "" ? child[depth] : pad[depth] "    ")
+        else done = 1
+    }
+    depth--
+    if (mode == "set") print
+    next
+}
+{
+    k = keyof($0)
+    if (child[depth] == "") child[depth] = indent($0)
+    opens = (/^[ \t]*\{[ \t]*$/ || (k != "" && /=[ \t]*\{[ \t]*$/))
+    if (k != "" && !done && full(k) == path) {
+        if (mode == "get") {
+            l = $0; sub(/^[^=]*=[ \t]*/, "", l)
+            if (opens) { print l; skip = 1; cut = indent($0); next }
+            sub(/,[ \t]*$/, "", l); print l; found = 1; exit
+        }
+        if (nv) put(indent($0)); else done = 1
+        if (opens) skip = 1
+        next
+    }
+    if (opens) { depth++; name[depth] = (k == "" ? "#" : k); pad[depth] = indent($0); child[depth] = "" }
+    if (mode == "set") print
+}
+END { if (mode == "set" && !done) exit 3 }
+'
+luau_get() { awk -v mode=get -v path="$2" "$LUAU_AWK" "$1"; } # <file> <path>
+luau_set_into() { # <file> <path> <value file> <out>
+    awk -v mode=set -v path="$2" -v value="$3" "$LUAU_AWK" "$1" >"$4"
+}
+
+# Sets path $2 in working copy $1 to the value in file $3 (an empty file takes
+# it out). A table on the way that is not there yet is made; when even the
+# outermost table is missing, fails with status 3.
+luau_set() { # <working file> <path> <value file>
+    local file="$1" path="$2" value="$3" status=0 key wrapped
+    luau_set_into "$file" "$path" "$value" "$file.next" || status=$?
+    if ((status == 0)); then mv -f "$file.next" "$file"; return 0; fi
+    rm -f -- "$file.next"
+    ((status == 3)) || return "$status"
+    # Nothing to take out of a table that is not there.
+    [[ -s "$value" ]] || return 0
+    [[ "$path" == *.* ]] || return 3
+    key="${path##*.}"
+    case "$key" in
+        and|break|do|else|elseif|end|false|for|function|if|in|local|nil|not|or|repeat|return|then|true|until|while) key="[\"$key\"]" ;;
+    esac
+    wrapped="$value.wrapped"
+    { printf '{\n'; sed "1s/^/    $key = /; 2,\$s/^/    /; \$s/\$/,/" "$value"; printf '}\n'; } >"$wrapped"
+    status=0
+    luau_set "$file" "${path%.*}" "$wrapped" || status=$?
+    rm -f -- "$wrapped"
+    return "$status"
+}
+
+# Takes a working copy of Luau file $1 (following a link), edited with
+# luau_set, then commit_edit puts it in place: atomically, in the same folder,
+# and only when it changed, so OmniWM reloads once. commit_edit's status is 0
+# when the file changed.
+EDIT_TARGET=""
+EDIT_FILE=""
+begin_edit() {
+    EDIT_TARGET="$(real_path "$1")"
+    EDIT_FILE="$(dirname "$EDIT_TARGET")/.$(basename "$EDIT_TARGET").ondara.$$"
+    cp -p "$EDIT_TARGET" "$EDIT_FILE"
+}
+commit_edit() {
+    if cmp -s "$EDIT_FILE" "$EDIT_TARGET"; then rm -f -- "$EDIT_FILE"; return 1; fi
+    # Same folder, so the rename is atomic; OmniWM sees the new file and reloads it.
+    mv -f "$EDIT_FILE" "$EDIT_TARGET"
+}
+abandon_edit() { rm -f -- "$EDIT_FILE" "$EDIT_FILE.next"; }
+
+# The file a before-value is kept in: $1 is settings or shell.
+before_file() { printf '%s/%s@%s.luau' "$BEFORE_DIR" "$1" "$2"; }
+# Keeps the value at path $3 of working copy $2 as it is before Ondara first
+# changes it. When a table on the way is not there, that table is kept as not
+# set instead, so putting it back takes away the whole table Ondara made.
+save_before() { # <settings|shell> <working file> <path>
+    local file path="" rest="$3" key
+    while :; do
+        key="${rest%%.*}"; path="${path:+$path.}$key"
+        [[ "$rest" == *.* ]] && rest="${rest#*.}" || rest=""
+        # A table already kept (one Ondara made) covers everything in it.
+        [[ -z "$rest" || ! -e "$(before_file "$1" "$path")" ]] || return 0
+        [[ -z "$rest" || -z "$(luau_get "$2" "$path")" ]] && break
+    done
+    file="$(before_file "$1" "$path")"
+    [[ -e "$file" ]] && return 0
+    mkdir -p "$BEFORE_DIR"
+    luau_get "$2" "$path" >"$file.tmp" && mv -f "$file.tmp" "$file"
+}
+# Sets path $3 in working copy $2 to the value in file $4, after keeping what
+# was there.
+change() { # <settings|shell> <working file> <path> <value file>
+    save_before "$1" "$2" "$3"
+    luau_set "$2" "$3" "$4"
+}
+
+# --- the theme's colors in Luau ------------------------------------------------
+
+# Table $2 of TOML file $1 and the tables under it, as one Luau table; nothing
+# when they hold no values.
+toml_to_luau() { # <file> <table>
+    awk -v T="$2" '
+        function lkey(k) { return k ~ /^(and|break|do|else|elseif|end|false|for|function|if|in|local|nil|not|or|repeat|return|then|true|until|while)$/ ? "[\"" k "\"]" : k }
+        function up(c,   p) { if (c !~ /\./) return ""; p = c; sub(/\.[^.]*$/, "", p); return p }
+        function add(c) { if (c in SEEN) return; if (c != "") add(up(c)); SEEN[c] = 1; R[++NR_] = c }
+        function emit(rel, pad,   i, c, n) {
+            for (i = 1; i <= NK[rel]; i++) print pad "    " K[rel, i] ","
+            for (i = 1; i <= NR_; i++) {
+                c = R[i]
+                if (c == "" || c == rel || up(c) != rel) continue
+                n = c; sub(/^.*\./, "", n)
+                print pad "    " lkey(n) " = {"; emit(c, pad "    "); print pad "    },"
+            }
+        }
+        /^\[[^]]*\]$/ {
+            h = substr($0, 2, length($0) - 2); on = 0
+            if (h == T) rel = ""; else if (index(h, T ".") == 1) rel = substr(h, length(T) + 2); else next
+            on = 1; add(rel); next
+        }
+        /^\[/ { on = 0; next }
+        on && /^[A-Za-z]+ = / { NK[rel]++; K[rel, NK[rel]] = $0; keys++ }
+        END { if (!keys) exit; print "{"; emit("", ""); print "}" }' "$1"
+}
+
+# The lines of table $2 in TOML file $1, without its header and comments.
+table_body() {
+    awk -v t="[$2]" '$0 == t { on = 1; next } /^[ \t]*\[/ { on = 0 } on && !/^[ \t]*(#.*)?$/' "$1"
+}
 
 # Whether a fragment holds only border color tables: comments, blank lines,
 # [borders.color] (required), [borders.darkColor], [borders.gradient...]
-# tables, and their plain values. Nothing else reaches settings.toml.
+# tables, and their plain values. Nothing else reaches settings.luau.
 valid_fragment() {
     awk '
         /^[ \t]*(#.*)?$/ { next }
@@ -101,88 +312,6 @@ valid_fragment() {
         END { exit (bad || !color) }' "$1"
 }
 
-# Writes settings.toml ($1) to $3 with its border color tables replaced by
-# the fragment $2, placed right after [borders]. The lines taken out go to $4
-# when given. Fails (status 3) when settings.toml has no [borders] table.
-replace_borders() {
-    awk -v frag="$2" -v removed="${4:-}" '
-        function name(line,   h) {
-            h = line; sub(/^[ \t]*\[+/, "", h); sub(/\]+[ \t]*(#.*)?$/, "", h)
-            gsub(/[ \t"]/, "", h); return h
-        }
-        function ours(h) { return h == "borders.color" || h == "borders.darkColor" || h ~ /^borders\.gradient(\.|$)/ }
-        function take(line) { if (removed != "") print line >> removed }
-        function insert(   l, n) {
-            n = 0
-            while ((getline l < frag) > 0) {
-                if (l ~ /^[ \t]*(#.*)?$/) continue
-                if (l ~ /^\[/ && n > 0) print ""
-                print l; n++
-            }
-            close(frag); done = 1
-        }
-        /^[ \t]*\[/ {
-            h = name($0); array = ($0 ~ /^[ \t]*\[\[/)
-            if (inborders && !done) { insert(); print "" }
-            inborders = (h == "borders" && !array)
-            if (inborders) seen = 1
-            drop = (ours(h) && !array)
-            if (drop) { take($0); next }
-            print; next
-        }
-        drop { take($0); next }
-        # The same colors written inline in [borders] would clash with the tables.
-        inborders && /^[ \t]*(color|darkColor|gradient)[ \t]*=/ { take($0); next }
-        { print }
-        END {
-            if (inborders && !done) { print ""; insert() }
-            if (!seen) exit 3
-        }' "$1" >"$3"
-}
-
-# settings.toml (or the file $1) itself, following a link to where it really is.
-settings_target() {
-    local path="${1:-$SETTINGS}" link
-    while [[ -L "$path" ]]; do
-        link="$(readlink "$path")"
-        case "$link" in /*) path="$link" ;; *) path="$(dirname "$path")/$link" ;; esac
-    done
-    printf '%s' "$path"
-}
-
-# Puts fragment $1 in settings.toml. With "save", the colors there before
-# Ondara first changed them are kept in $BORDERS_BEFORE. Nothing happens until
-# OmniWM has written settings.toml (it does on its first start).
-apply_fragment() {
-    local fragment="$1" save="${2:-}" target tmp removed=""
-    target="$(settings_target)"
-    [[ -f "$target" ]] || return 0
-    valid_fragment "$fragment" || die "not border colors only, left settings.toml alone: $fragment"
-    tmp="$(dirname "$target")/.settings.toml.ondara.$$"
-    if [[ "$save" == save && ! -s "$BORDERS_BEFORE" ]]; then removed="$tmp.removed"; : >"$removed"; fi
-    if ! replace_borders "$target" "$fragment" "$tmp" "$removed"; then
-        rm -f -- "$tmp" ${removed:+"$removed"}
-        die "no [borders] table in $target; left it alone"
-    fi
-    if [[ -n "$removed" ]]; then
-        if valid_fragment "$removed"; then
-            mkdir -p "$STATE_DIR"
-            { printf '# Border colors in OmniWM'\''s settings.toml before Ondara'\''s theme changed them.\n'; cat "$removed"; } >"$BORDERS_BEFORE"
-        fi
-        rm -f -- "$removed"
-    fi
-    if cmp -s "$tmp" "$target"; then rm -f -- "$tmp"; return 0; fi
-    # Same folder, so the rename is atomic; OmniWM sees the new file and reloads it.
-    mv -f "$tmp" "$target"
-}
-
-# --- the bar's text color ------------------------------------------------------
-
-# The lines of table $2 in TOML file $1, without its header and comments.
-table_body() {
-    awk -v t="[$2]" '$0 == t { on = 1; next } /^[ \t]*\[/ { on = 0 } on && !/^[ \t]*(#.*)?$/' "$1"
-}
-
 # Whether a file holds only a color table's values (or nothing).
 valid_color() {
     awk '
@@ -190,69 +319,6 @@ valid_color() {
         /^(red|green|blue|alpha) = -?[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?$/ { next }
         { bad = 1; exit }
         END { exit bad }' "$1"
-}
-
-# Writes TOML file $1 to $4 with table $2 taken out and, when the file $3 has
-# values, put back at the end with them.
-set_table() {
-    awk -v t="[$2]" -v body="$3" '
-        $0 == t { skip = 1; next }
-        skip && /^[ \t]*\[/ { skip = 0 }
-        skip { next }
-        /^[ \t]*$/ { blank++; next }
-        { while (blank > 0) { print ""; blank-- } print }
-        END {
-            n = 0
-            while ((getline l < body) > 0) {
-                if (l ~ /^[ \t]*(#.*)?$/) continue
-                if (n++ == 0) { print ""; print t }
-                print l
-            }
-        }' "$1" >"$4"
-}
-
-# Puts the color table values in $1 (none turns Custom Text Color off) in the
-# default shell profile. With "save", the color there before Ondara first
-# changed it is kept in $TEXT_BEFORE. Nothing happens until OmniWM has written
-# shell.toml.
-apply_text() {
-    local body="$1" save="${2:-}" target tmp
-    target="$(settings_target "$SHELL_TOML")"
-    [[ -f "$target" ]] || return 0
-    valid_color "$body" || die "not a color, left shell.toml alone: $body"
-    if [[ "$save" == save && ! -e "$TEXT_BEFORE" ]]; then
-        mkdir -p "$STATE_DIR"
-        table_body "$target" "$TEXT_TABLE" >"$TEXT_BEFORE"
-    fi
-    tmp="$(dirname "$target")/.shell.toml.ondara.$$"
-    set_table "$target" "$TEXT_TABLE" "$body" "$tmp"
-    if cmp -s "$tmp" "$target"; then rm -f -- "$tmp"; return 0; fi
-    # Same folder, so the rename is atomic; OmniWM sees the new file and reloads it.
-    mv -f "$tmp" "$target"
-}
-
-# --- the bar's background ------------------------------------------------------
-
-# The line that sets key $3 in table $2 of TOML file $1; nothing when unset.
-key_line() {
-    awk -v t="[$2]" -v k="$3" '
-        $0 == t { on = 1; next } /^[ \t]*\[/ { on = 0 }
-        on && $0 ~ ("^[ \t]*" k "[ \t]*=") { print; exit }' "$1"
-}
-
-# Writes TOML file $1 to $5 with key $3 of table $2 set by the line $4, or
-# unset when the line is empty. A key that is there keeps its place, a new one
-# goes first in its table, and a table that is not there yet goes at the end.
-set_key() {
-    local has=0
-    [[ -z "$(key_line "$1" "$2" "$3")" ]] || has=1
-    LINE="$4" awk -v t="[$2]" -v k="$3" -v has="$has" '
-        BEGIN { line = ENVIRON["LINE"] }
-        $0 == t { print; on = 1; seen = 1; if (!has && line != "") print line; next }
-        /^[ \t]*\[/ { on = 0 }
-        on && $0 ~ ("^[ \t]*" k "[ \t]*=") { if (line != "" && !put) print line; put = 1; next }
-        { print }
-        END { if (!seen && line != "") { print ""; print t; print line } }' "$1" >"$5"
 }
 
 # Whether a file holds only a shell theme's values: a mode, and palette roles
@@ -267,108 +333,161 @@ valid_shell_theme() {
         END { exit (bad || !bg) }' "$1"
 }
 
-# Sets one key of TOML file $1 in place (see set_key); status 0 when the file
-# changed, 1 when it already said so.
-put_key() { # <file> <table> <key> <line>
-    local tmp
-    tmp="$(dirname "$1")/.$(basename "$1").ondara.$$"
-    set_key "$1" "$2" "$3" "$4" "$tmp"
-    if cmp -s "$tmp" "$1"; then rm -f -- "$tmp"; return 1; fi
-    # Same folder, so the rename is atomic; OmniWM sees the new file and reloads it.
-    mv -f "$tmp" "$1"
+# The shell profile in use: shell.luau's profile, or default.
+shell_profile() {
+    local p
+    p="$(luau_get "$1" profile 2>/dev/null | sed -n 's/^"\([A-Za-z0-9_-]*\)"$/\1/p')"
+    printf '%s' "${p:-default}"
 }
 
-# Makes the shell theme from the [shell.theme] values in $1 and has the
-# default profile use it and fill the bar with its background. The first time,
-# the lines there before Ondara are kept in $SHELL_BEFORE. A theme without
-# the table leaves the bar alone, and nothing happens until OmniWM has written
-# shell.toml.
-apply_shell() {
-    local body="$1" target settings dir file tmp mode now changed=0
-    [[ -s "$body" ]] || return 0
-    target="$(settings_target "$SHELL_TOML")"
+# Turns what Ondara kept while OmniWM read TOML into before-values, once
+# OmniWM 0.9 has converted the settings (and with them the colors Ondara had
+# put there). OmniWM's own light or dark appearance is no longer a setting.
+migrate_legacy() {
+    local work file line value
+    [[ -e "$LEGACY_BORDERS" || -e "$LEGACY_TEXT" || -e "$LEGACY_SHELL" ]] || return 0
+    [[ -f "$(real_path "$SETTINGS")" ]] || return 0
+    mkdir -p "$BEFORE_DIR"
+    work="$(mktemp -d "${TMPDIR:-/tmp}/ondara-omniwm.XXXXXX")"
+    if [[ -s "$LEGACY_BORDERS" ]] && valid_fragment "$LEGACY_BORDERS"; then
+        for value in color darkColor gradient; do
+            file="$(before_file settings "borders.$value")"
+            [[ -e "$file" ]] || toml_to_luau "$LEGACY_BORDERS" "borders.$value" >"$file"
+        done
+    fi
+    if [[ -e "$LEGACY_TEXT" ]] && valid_color "$LEGACY_TEXT"; then
+        file="$(before_file shell profiles.default.workspaceBar.textColor)"
+        { printf '[text]\n'; cat "$LEGACY_TEXT"; } >"$work/text.toml"
+        [[ -e "$file" ]] || toml_to_luau "$work/text.toml" text >"$file"
+    fi
+    if [[ -e "$LEGACY_SHELL" ]]; then
+        while IFS=$'\t' read -r value line; do
+            case "$value" in
+                theme) file="$(before_file shell profiles.default.theme)" ;;
+                barFill) file="$(before_file shell profiles.default.workspaceBar.barFill)" ;;
+                *) continue ;;
+            esac
+            [[ -e "$file" ]] && continue
+            case "$line" in
+                "$value = \""*'"') printf '%s\n' "${line#"$value = "}" | grep -x '"[A-Za-z0-9_.-]*"' >"$file" || : >"$file" ;;
+                *) : >"$file" ;;
+            esac
+        done <"$LEGACY_SHELL"
+    fi
+    rm -rf -- "$work"
+    rm -f -- "$LEGACY_BORDERS" "$LEGACY_TEXT" "$LEGACY_SHELL"
+    # The TOML shell theme OmniWM 0.9 no longer reads.
+    file="$(dirname "$(real_path "$SHELL_LUAU")")/themes/$SHELL_THEME.toml"
+    if [[ -f "$file" ]] && head -n 1 "$file" | grep -q '^# Written by ondara-omniwm'; then rm -f -- "$file"; fi
+}
+
+# The border colors in fragment $1 go to settings.luau: borders.color, and
+# borders.gradient when the theme has one. A dark-appearance color of yours
+# would show over the theme's, so it is taken out. Nothing happens until
+# OmniWM has written settings.luau (it does on its first start).
+apply_borders() {
+    local fragment="$1" work="$2" value status=0
+    [[ -f "$(real_path "$SETTINGS")" ]] || return 0
+    begin_edit "$SETTINGS"
+    for value in color darkColor gradient; do
+        toml_to_luau "$fragment" "borders.$value" >"$work/$value.luau"
+        change settings "$EDIT_FILE" "borders.$value" "$work/$value.luau" || { status=$?; break; }
+    done
+    if ((status)); then abandon_edit; die "could not find the settings table in $EDIT_TARGET; left it alone"; fi
+    commit_edit || true
+}
+
+# The bar: the text color in $1 (none turns Custom Text Color off), and the
+# shell theme from the [shell.theme] values in $2, which the profile in use
+# then uses and fills the bar with. A theme without [shell.theme] leaves the
+# theme and fill alone. Nothing happens until OmniWM has written shell.luau.
+apply_bar() {
+    local text="$1" shell="$2" work="$3" target profile dir file tmp side changed=0 status=0
+    target="$(real_path "$SHELL_LUAU")"
     [[ -f "$target" ]] || return 0
-    valid_shell_theme "$body" || die "not a shell theme, left shell.toml alone: $body"
-    settings="$(settings_target)"
-    mode="$(sed -n 's/^mode = "\(.*\)"$/\1/p' "$body" | head -n 1)"
-    if [[ ! -e "$SHELL_BEFORE" ]]; then
-        mkdir -p "$STATE_DIR"
+    profile="$(shell_profile "$target")"
+    if [[ -s "$shell" ]]; then
+        # The same colors for OmniWM's light and dark sides: the Ondara theme
+        # is one or the other, and the bar matches it either way.
+        dir="$(dirname "$target")/themes"; file="$dir/$SHELL_THEME.luau"
+        mkdir -p "$dir"
+        tmp="$dir/.$SHELL_THEME.luau.ondara.$$"
         {
-            printf 'theme\t%s\n' "$(key_line "$target" "$PROFILE_TABLE" theme)"
-            printf 'barFill\t%s\n' "$(key_line "$target" "$BAR_TABLE" barFill)"
-            if [[ -f "$settings" ]]; then printf 'mode\t%s\n' "$(key_line "$settings" appearance mode)"; fi
-        } >"$SHELL_BEFORE"
+            printf '%s\n' "$MARK"
+            printf 'return {\n'
+            for side in light dark; do
+                printf '    %s = {\n' "$side"
+                grep -v -e '^mode = ' -e '^[[:space:]]*\(#.*\)\{0,1\}$' "$shell" | sed 's/^/        /; s/$/,/'
+                printf '    },\n'
+            done
+            printf '}\n'
+        } >"$tmp"
+        if cmp -s "$tmp" "$file"; then rm -f -- "$tmp"; else mv -f "$tmp" "$file"; changed=1; fi
     fi
-    # The same colors for OmniWM's light and dark sides: the Ondara theme is
-    # one or the other, and the bar matches it either way.
-    dir="$(dirname "$target")/themes"; file="$dir/$SHELL_THEME.toml"
-    mkdir -p "$dir"
-    tmp="$dir/.$SHELL_THEME.toml.ondara.$$"
-    {
-        printf '# Written by ondara-omniwm from the Ondara theme; changes here are replaced.\n'
-        printf '[light]\n'; grep -v -e '^mode = ' -e '^[[:space:]]*\(#.*\)\{0,1\}$' "$body"
-        printf '\n[dark]\n'; grep -v -e '^mode = ' -e '^[[:space:]]*\(#.*\)\{0,1\}$' "$body"
-    } >"$tmp"
-    if cmp -s "$tmp" "$file"; then rm -f -- "$tmp"; else mv -f "$tmp" "$file"; changed=1; fi
-    # OmniWM's own appearance, when it is pinned to dark or light.
-    if [[ -n "$mode" && -f "$settings" ]]; then
-        now="$(key_line "$settings" appearance mode)"
-        case "$now" in
-            'mode = "dark"'|'mode = "light"') put_key "$settings" appearance mode "mode = \"$mode\"" || true ;;
-        esac
+    begin_edit "$SHELL_LUAU"
+    { printf '[text]\n'; cat "$text"; } >"$work/text.toml"
+    toml_to_luau "$work/text.toml" text >"$work/text.luau"
+    change shell "$EDIT_FILE" "profiles.$profile.workspaceBar.textColor" "$work/text.luau" || status=$?
+    if ((status == 0)) && [[ -s "$shell" ]]; then
+        printf '"%s"\n' "$SHELL_THEME" >"$work/theme.luau"
+        printf '"background"\n' >"$work/fill.luau"
+        change shell "$EDIT_FILE" "profiles.$profile.theme" "$work/theme.luau" || status=$?
+        ((status)) || change shell "$EDIT_FILE" "profiles.$profile.workspaceBar.barFill" "$work/fill.luau" || status=$?
     fi
-    if put_key "$target" "$PROFILE_TABLE" theme "theme = \"$SHELL_THEME\""; then changed=0; fi
-    if put_key "$target" "$BAR_TABLE" barFill 'barFill = "background"'; then changed=0; fi
-    # New colors under the same theme name: write shell.toml again, so OmniWM
+    if ((status)); then abandon_edit; die "could not find the settings table in $EDIT_TARGET; left it alone"; fi
+    if commit_edit; then changed=0; fi
+    # New colors under the same theme name: write shell.luau again, so OmniWM
     # reloads and reads them.
     if ((changed)); then
-        tmp="$(dirname "$target")/.shell.toml.ondara.$$"
-        cp "$target" "$tmp" && mv -f "$tmp" "$target"
+        tmp="$(dirname "$target")/.shell.luau.ondara.$$"
+        cp -p "$target" "$tmp" && mv -f "$tmp" "$target"
     fi
-}
-
-# Puts back the theme, bar fill, and appearance from before Ondara, and takes
-# Ondara's shell theme away.
-restore_shell() {
-    local target settings key line
-    [[ -e "$SHELL_BEFORE" ]] || return 0
-    target="$(settings_target "$SHELL_TOML")"; settings="$(settings_target)"
-    while IFS=$'\t' read -r key line; do
-        case "$key" in
-            theme) [[ ! -f "$target" ]] || put_key "$target" "$PROFILE_TABLE" theme "$line" || true ;;
-            barFill) [[ ! -f "$target" ]] || put_key "$target" "$BAR_TABLE" barFill "$line" || true ;;
-            mode) [[ -z "$line" || ! -f "$settings" ]] || put_key "$settings" appearance mode "$line" || true ;;
-        esac
-    done <"$SHELL_BEFORE"
-    rm -f -- "$(dirname "$target")/themes/$SHELL_THEME.toml" "$SHELL_BEFORE"
 }
 
 # The theme's omniwm.toml holds the border tables, [workspaceBar.textColor],
-# and [shell.theme]: the border tables go to settings.toml, the text color to
-# shell.toml, and the shell theme to shell/themes.
+# and [shell.theme]: the border tables go to settings.luau, the text color and
+# shell theme to the shell.
 theme() {
     local work status=0
     [[ -f "$THEME_FILE" ]] || return 0
+    need_luau
     work="$(mktemp -d "${TMPDIR:-/tmp}/ondara-omniwm.XXXXXX")"
     awk '/^\[(workspaceBar\.textColor|shell\.theme)\]$/ { skip = 1; next } skip && /^[ \t]*\[/ { skip = 0 } !skip' \
         "$THEME_FILE" >"$work/borders.toml"
-    table_body "$THEME_FILE" workspaceBar.textColor >"$work/text.toml"
-    table_body "$THEME_FILE" shell.theme >"$work/shell.toml"
-    ( apply_fragment "$work/borders.toml" save && apply_text "$work/text.toml" save && apply_shell "$work/shell.toml" ) || status=$?
+    table_body "$THEME_FILE" workspaceBar.textColor >"$work/text"
+    table_body "$THEME_FILE" shell.theme >"$work/shell"
+    (
+        valid_fragment "$work/borders.toml" || die "not border colors only, left settings.luau alone: $THEME_FILE"
+        valid_color "$work/text" || die "not a color, left shell.luau alone: $THEME_FILE"
+        [[ ! -s "$work/shell" ]] || valid_shell_theme "$work/shell" || die "not a shell theme, left shell.luau alone: $THEME_FILE"
+        migrate_legacy
+        apply_borders "$work/borders.toml" "$work"
+        apply_bar "$work/text" "$work/shell" "$work"
+    ) || status=$?
     rm -rf -- "$work"
     return "$status"
 }
 
+# Puts back every value from before Ondara, and takes Ondara's shell theme away.
 restore_borders() {
-    if [[ -s "$BORDERS_BEFORE" ]]; then
-        if [[ -f "$(settings_target)" ]]; then apply_fragment "$BORDERS_BEFORE"; fi
-        rm -f -- "$BORDERS_BEFORE"
+    local which target file path
+    migrate_legacy
+    if [[ -d "$BEFORE_DIR" ]]; then
+        for which in settings shell; do
+            if [[ "$which" == settings ]]; then target="$SETTINGS"; else target="$SHELL_LUAU"; fi
+            ls "$BEFORE_DIR/$which@"*.luau >/dev/null 2>&1 || continue
+            [[ -f "$(real_path "$target")" ]] || continue
+            begin_edit "$target"
+            for file in "$BEFORE_DIR/$which@"*.luau; do
+                path="${file##*/$which@}"; path="${path%.luau}"
+                luau_set "$EDIT_FILE" "$path" "$file" || true
+            done
+            commit_edit || true
+        done
+        rm -rf -- "$BEFORE_DIR"
     fi
-    if [[ -e "$TEXT_BEFORE" ]]; then
-        if [[ -f "$(settings_target "$SHELL_TOML")" ]]; then apply_text "$TEXT_BEFORE"; fi
-        rm -f -- "$TEXT_BEFORE"
-    fi
-    restore_shell
+    file="$(dirname "$(real_path "$SHELL_LUAU")")/themes/$SHELL_THEME.luau"
+    if [[ -f "$file" ]] && [[ "$(head -n 1 "$file")" == "$MARK" ]]; then rm -f -- "$file"; fi
 }
 
 # --- the keys for next and previous workspace ---------------------------------
@@ -377,30 +496,41 @@ restore_borders() {
 WORKSPACE_KEYS='switchWorkspace.next|Control+Option+Right Arrow
 switchWorkspace.previous|Control+Option+Left Arrow'
 
-# The binding line right above a hotkey's id, as OmniWM writes them; nothing when
-# the hotkey is not there.
+# The binding of a hotkey in settings.luau, from the line right above its id
+# as OmniWM writes them: nothing when the hotkey is not there, and "?" when it
+# is bound some other way (a key code table).
 hotkey_binding() { # <file> <id>
-    awk -v id="id = \"$2\"" '$0 == id { print prev; exit } { prev = $0 }' "$1"
+    awk -v id="id = \"$2\"" '
+        { l = $0; sub(/^[ \t]+/, "", l); sub(/,[ \t]*$/, "", l) }
+        l == id { if (prev ~ /^binding = ".*"$/) print substr(prev, 12, length(prev) - 12); else print "?"; exit }
+        { prev = l }' "$1"
 }
 
-# Changes one hotkey, written atomically; OmniWM sees the new file and reloads it.
+# Whether any hotkey in settings.luau is bound to $2.
+bound_anywhere() { # <file> <binding>
+    awk -v b="binding = \"$2\"" '{ l = $0; sub(/^[ \t]+/, "", l); sub(/,[ \t]*$/, "", l) } l == b { found = 1; exit } END { exit !found }' "$1"
+}
+
+# Changes one hotkey's binding from $3 to $4, written atomically; OmniWM sees
+# the new file and reloads it.
 set_hotkey() { # <file> <id> <binding now> <new binding>
     local tmp
-    tmp="$(dirname "$1")/.settings.toml.ondara.$$"
+    tmp="$(dirname "$1")/.$(basename "$1").ondara.$$"
     awk -v id="id = \"$2\"" -v from="binding = \"$3\"" -v to="binding = \"$4\"" '
-        $0 == from { held = 1; next }
-        held { print ($0 == id ? to : from); held = 0 }
+        function bare(s) { sub(/^[ \t]+/, "", s); sub(/,[ \t]*$/, "", s); return s }
+        held != "" { if (bare($0) == id) { sub(/binding = ".*"/, to, held) } print held; held = "" }
+        bare($0) == from { held = $0; next }
         { print }
-        END { if (held) print from }' "$1" >"$tmp"
+        END { if (held != "") print held }' "$1" >"$tmp"
     mv -f "$tmp" "$1"
 }
 
 # Once only, so a key you take off later stays off. A hotkey you have assigned
 # stays yours, and so does a key another hotkey uses. Nothing happens until
-# OmniWM has written settings.toml.
+# OmniWM has written settings.luau.
 workspace_keys() {
     local target id key now
-    target="$(settings_target)"
+    target="$(real_path "$SETTINGS")"
     [[ -f "$target" && ! -e "$WORKSPACE_KEYS_SET" ]] || return 0
     mkdir -p "$STATE_DIR"
     : >"$WORKSPACE_KEYS_SET"
@@ -410,8 +540,8 @@ workspace_keys() {
             echo "ondara-omniwm: no $id hotkey in $target; left it alone" >&2
             continue
         fi
-        [[ "$now" == 'binding = "Unassigned"' ]] || continue
-        if grep -qxF "binding = \"$key\"" "$target"; then continue; fi
+        [[ "$now" == Unassigned ]] || continue
+        if bound_anywhere "$target" "$key"; then continue; fi
         set_hotkey "$target" "$id" Unassigned "$key"
         printf '%s\n' "$id" >>"$WORKSPACE_KEYS_SET"
     done <<<"$WORKSPACE_KEYS"
@@ -420,11 +550,11 @@ workspace_keys() {
 restore_workspace_keys() {
     local target id key
     [[ -e "$WORKSPACE_KEYS_SET" ]] || return 0
-    target="$(settings_target)"
+    target="$(real_path "$SETTINGS")"
     if [[ -f "$target" ]]; then
         while IFS='|' read -r id key; do
             grep -qxF "$id" "$WORKSPACE_KEYS_SET" || continue
-            [[ "$(hotkey_binding "$target" "$id")" == "binding = \"$key\"" ]] || continue
+            [[ "$(hotkey_binding "$target" "$id")" == "$key" ]] || continue
             set_hotkey "$target" "$id" "$key" Unassigned
         done <<<"$WORKSPACE_KEYS"
     fi
@@ -506,7 +636,7 @@ stop|Stop|Quit OmniWM|stop
 theme|Match Theme Colors|Border and bar colors from the current Ondara theme again|paintpalette
 EOF
         printf '[[command]]\nid = "ondara-omniwm-settings"\ntitle = "Edit Settings"\n'
-        printf 'subtitle = "OmniWM'\''s settings.toml; it reloads when saved"\n'
+        printf 'subtitle = "OmniWM'\''s settings.luau; it reloads when saved"\n'
         printf 'category = "services/omniwm"\nicon = "doc.text"\norder = %s\nkeywords = ["omniwm", "config", "settings"]\n' "$n"
         printf 'open = %s\n' "$(toml "$SETTINGS")"
         ! app >/dev/null || write_keybinds
