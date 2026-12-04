@@ -100,7 +100,7 @@ final class StatusHUD {
         label.frame = NSRect(x: pad, y: pad, width: width - 2 * pad, height: ceil(size.height))
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
         let visible = screen?.visibleFrame ?? .zero
-        panel.setFrame(NSRect(x: visible.maxX - width - style.hudMargin, y: visible.maxY - height - style.hudMargin,
+        panel.setFrame(NSRect(x: visible.maxX - width - style.hudMargin, y: visible.maxY - height - style.hudTopMargin,
                               width: width, height: height), display: true)
         panel.alphaValue = 1
         panel.orderFrontRegardless()

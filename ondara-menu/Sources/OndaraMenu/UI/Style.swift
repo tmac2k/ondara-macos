@@ -47,6 +47,10 @@ struct Style {
     let hudPadding: CGFloat = 14
     /// Distance from the screen's top-right corner, and between stacked lines.
     let hudMargin: CGFloat = 16
+    /// Distance from the top of the usable screen. Smaller than the 16pt window
+    /// gap, so the box sits between the menu bar and the windows instead of
+    /// lining up with a window's top border.
+    let hudTopMargin: CGFloat = 6
     let hudLineGap: CGFloat = 8
     /// How long a finished line stays before the box lets it go.
     let hudLinger: TimeInterval = 4
