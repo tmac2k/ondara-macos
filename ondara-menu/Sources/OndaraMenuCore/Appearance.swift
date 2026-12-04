@@ -258,11 +258,25 @@ public struct ExternalThemeError: Error, Sendable, Equatable {
 /// Writes a file so readers see the old or the new contents, never half of
 /// one: a temporary file in the same folder, then rename(2) over the target.
 public enum AtomicFile {
-    public static func write(_ data: Data, to path: String) throws {
+    public static func write(_ data: Data, to path: String, ownerOnly: Bool = false) throws {
         let dir = (path as NSString).deletingLastPathComponent
-        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true,
+                                                attributes: ownerOnly ? [.posixPermissions: 0o700] : nil)
         let temp = dir + "/." + (path as NSString).lastPathComponent + ".tmp-" + UUID().uuidString
-        try data.write(to: URL(fileURLWithPath: temp))
+        if ownerOnly {
+            let fd = open(temp, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, mode_t(0o600))
+            guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+            do {
+                try file.write(contentsOf: data)
+                try file.close()
+            } catch {
+                unlink(temp)
+                throw error
+            }
+        } else {
+            try data.write(to: URL(fileURLWithPath: temp))
+        }
         guard rename(temp, path) == 0 else {
             let code = errno
             try? FileManager.default.removeItem(atPath: temp)

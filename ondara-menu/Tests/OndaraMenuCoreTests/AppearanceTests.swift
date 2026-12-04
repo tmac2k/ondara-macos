@@ -90,6 +90,18 @@ import Testing
         #expect(json.contains("\"themeId\" : \"official:nord\""))
     }
 
+    @Test func privateAtomicWriteReplacesAnExistingFileWithOwnerOnlyPermissions() throws {
+        let dir = Self.tmp + "/private-\(UUID().uuidString)"
+        let path = dir + "/usage.json"
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        try AtomicFile.write(Data("old".utf8), to: path)
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: path)
+        try AtomicFile.write(Data("new".utf8), to: path, ownerOnly: true)
+        let mode = try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? NSNumber
+        #expect(mode?.intValue == 0o600)
+        #expect(try String(contentsOfFile: path, encoding: .utf8) == "new")
+    }
+
     // MARK: Native isolation
 
     @Test func nativeThemeNeverConsultsTheExternalProvider() {

@@ -102,6 +102,8 @@ host_bundle_id() {
 
 app_bundle_id() { defaults read "$1/Contents/Info.plist" CFBundleIdentifier 2>/dev/null; }
 
+valid_bundle_id() { [[ "$1" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]]; }
+
 # Whether this script runs inside the app at <path>: quitting it would end the script.
 runs_inside() { # <app path>
     local id host
@@ -123,7 +125,10 @@ stop_app() { # <app path> [seconds to wait]
     fi
     echo "  ■  quitting $name"
     ((${DRY_RUN:-0} == 0)) || return 0
-    if id="$(app_bundle_id "$app")"; then osascript -e "tell application id \"$id\" to quit" >/dev/null 2>&1 || true; fi
+    if id="$(app_bundle_id "$app")" && valid_bundle_id "$id"; then
+        /usr/bin/osascript -e 'on run argv' -e 'set bundleID to item 1 of argv' \
+            -e 'tell application id bundleID to quit' -e 'end run' "$id" >/dev/null 2>&1 || true
+    fi
     for ((i=0; i<wait*4; i++)); do app_running "$app" || return 0; sleep 0.25; done
     echo "  ■  $name did not quit in ${wait}s; stopping it"
     pkill -f "$app/Contents/MacOS/" 2>/dev/null || true

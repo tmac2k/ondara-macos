@@ -134,6 +134,7 @@ public struct AppConfig: Sendable, Equatable {
     public var recentOnHome = 0
     public var maxResults = 40
     public var searchSubtitles = true
+    public var learnSearchQueries = true
     public var debugLog = false
     /// Query prefix → category id. `@fire` searches Apps only.
     public var prefixes: [String: String] = ["@": Categories.apps, "!": Categories.system]
@@ -198,6 +199,7 @@ public enum ConfigLoader {
         if let v = r.bool("backspace_navigates_back") { config.backspaceNavigatesBack = v }
         if let v = r.bool("hover_selects") { config.hoverSelects = v }
         if let v = r.bool("show_favorites") { config.showFavoritesOnHome = v }
+        if let v = r.bool("learn_search_queries") { config.learnSearchQueries = v }
         if let v = r.int("show_recent", in: 0...5) { config.recentOnHome = v }
         if let v = r.bool("debug_log") { config.debugLog = v }
         if let v = r.strings("favorites") { config.favorites = v }

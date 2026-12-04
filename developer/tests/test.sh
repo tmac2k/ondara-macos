@@ -82,10 +82,10 @@ export ONDARA_BREW=""
 "$DEV/install.sh" --yes >"$WORK/out" 2>&1; st=$?
 check "exits 1" same "$st" 1
 check "  says Homebrew is needed, and is not installed for you" has "$WORK/out" "Ondara does not install it for you"
-check "  offers Starship's own installer" has "$WORK/out" "--starship-script"
+check "  offers the pinned Starship release" has "$WORK/out" "--starship-binary"
 check "  records nothing" same "$(manifest)" ""
 "$DEV/install.sh" --dry-run --starship-script --only starship >"$WORK/out" 2>&1
-check "--starship-script: the official installer, into ~/.local/bin" has "$WORK/out" "https://starship.rs/install.sh"
+check "the old flag also selects the verified release" has "$WORK/out" "would download and verify https://github.com/starship/starship/releases/download/v1.27.0/"
 
 echo "A dry run changes nothing"
 setup_fakes dry

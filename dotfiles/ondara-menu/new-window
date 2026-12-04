@@ -38,9 +38,12 @@ browser() {
     [[ -n "$found" ]] || die "no default web browser"
     app="${found%%$'\t'*}"
     id="${found#*$'\t'}"
+    [[ "$app" == /* && "$id" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]] || die "invalid default browser metadata"
     case "$id" in
         com.apple.Safari*)
-            osascript -e "tell application id \"$id\"" -e 'make new document' -e 'activate' -e 'end tell' >/dev/null
+            /usr/bin/osascript -e 'on run argv' -e 'set bundleID to item 1 of argv' \
+                -e 'using terms from application "Safari"' -e 'tell application id bundleID' \
+                -e 'make new document' -e 'activate' -e 'end tell' -e 'end using terms from' -e 'end run' "$id" >/dev/null
             ;;
         # Chromium and Firefox browsers take --new-window; a second copy started
         # with it hands the window to the one already running and quits.

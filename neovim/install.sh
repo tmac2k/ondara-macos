@@ -171,10 +171,10 @@ install_ide() {
 
     if nvim="$(dev_command nvim)"; then
         if ((SYNC)); then
-            echo "  ▶  downloading Neovim's plugins (nvim --headless \"+Lazy! sync\" +qa)"
+            echo "  ▶  installing Neovim's pinned plugins (nvim --headless \"+Lazy! restore\" +qa)"
             if ((DRY_RUN)); then
-                echo "    would run: $nvim --headless +Lazy! sync +qa"
-            elif ! "$nvim" --headless "+Lazy! sync" +qa </dev/null >/dev/null 2>&1; then
+                echo "    would run: $nvim --headless +Lazy! restore +qa"
+            elif ! (cd "$HERE" && "$nvim" --headless "+Lazy! restore" +qa </dev/null >/dev/null 2>&1); then
                 todo+=("Neovim's plugins could not all be downloaded now (offline?). They download the next time you open nvim.")
             fi
         fi

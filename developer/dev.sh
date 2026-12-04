@@ -17,7 +17,7 @@ RANCHER_APP="Rancher Desktop.app"
 VSCODE_APP="Visual Studio Code.app"
 
 # One line per thing Ondara did: formula|<name> and cask|<name> (installed
-# with Homebrew), script|<path> (Starship from its own installer), and
+# with Homebrew), binary|<path> (the pinned Starship binary), and
 # enabled|starship (Ondara turned Starship on for zsh), and enabled|vscode
 # (Ondara made VS Code follow the theme).
 DEV_MANIFEST="$STATE_DIR/developer-installed.txt"

@@ -22,13 +22,16 @@ private final class ThemeHTTPProtocol: URLProtocol, @unchecked Sendable {
         config.protocolClasses = [ThemeHTTPProtocol.self]
         let session = URLSession(configuration: config)
         let http = OmarchyHTTP(maxBytes: 8)
+        var received = 0
         do {
-            let data = try await http.get("https://theme.invalid/" + path, session: session)
+            let data = try await http.get("https://theme.invalid/" + path, session: session) { received = $0 }
             #expect(path == "valid")
             #expect(data?.count == 8)
+            #expect(received == 8)
         } catch {
             #expect(path != "valid")
-            #expect(error.message.contains("larger than"))
+            #expect(error.message.contains("download limit"))
+            #expect(received == (path == "declared" ? 0 : 8))
         }
     }
 }

@@ -23,5 +23,11 @@ args = ["$tmp/marker"]
 id = "fails"
 title = "Always Fails"
 shell = "echo nope >&2; exit 3"
+
+[[command]]
+id = "confirmed"
+title = "Confirm Before Running"
+exec = "/usr/bin/true"
+confirm = true
 TOML
 ONDARA_MENU_GUI=1 ONDARA_MENU_SELFTEST=1 "$bin"

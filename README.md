@@ -2,7 +2,7 @@
 
 # Ondara
 
-**A themed, keyboard-first desktop for macOS, set up with one command.**
+**A themed, keyboard-first desktop for macOS.**
 
 A launcher, a tiling window manager, good terminals, and one theme that
 restyles all of it at once. Removing it is just as easy.
@@ -17,33 +17,34 @@ restyles all of it at once. Removing it is just as easy.
 
 ## Quick start
 
-Open **Terminal** (the one that comes with macOS) and paste:
+Download the Ondara release archive and its detached `.sig` file from
+[GitHub Releases](https://github.com/tmac2k/ondara-macos/releases). Get
+`ondara-release-public.pem` from the maintainer through a trusted channel
+independent of the download. In Terminal, run the following from the folder
+with those three files. Substitute your release version.
 
 ```sh
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/tmac2k/ondara-macos/main/install.sh)"
+release=ondara-macos-vX.Y.Z
+work=$(/usr/bin/mktemp -d "$PWD/ondara.XXXXXX") &&
+  /bin/cp "$release.tar.gz" "$release.tar.gz.sig" "$work/" &&
+  /usr/bin/openssl dgst -sha256 -verify ondara-release-public.pem \
+    -signature "$work/$release.tar.gz.sig" "$work/$release.tar.gz" &&
+  /usr/bin/tar -xzf "$work/$release.tar.gz" -C "$work" &&
+  (cd "$work/$release" && ./install.sh)
 ```
 
-You don't need to clone anything or install git. Choose what you want, check
-the summary, and confirm. Nothing is installed until you confirm.
-
-When it finishes, press **⌥ Space** (Option-Space) to open Ondara Menu.
+The installer shows what it will install and asks you to confirm. When it
+finishes, press **⌥ Space** (Option-Space) to open Ondara Menu. Contributors
+can also build the launcher and install from a trusted checkout.
 
 ## Uninstall
 
-In **Terminal**, run either of these:
+Open **Terminal** and run `./uninstall.sh` from a verified release or trusted
+checkout. If you still have a previously downloaded copy under
+`~/.local/share/ondara/source`, a full uninstall cleans it up.
 
-```sh
-~/.local/share/ondara/source/uninstall.sh
-```
-
-```sh
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/tmac2k/ondara-macos/main/uninstall.sh)"
-```
-
-You'll see a list of everything Ondara set up, all checked. Uncheck anything
-you want to keep, then confirm. Everything you leave checked is removed, and
-the configs Ondara replaced come back. Once nothing of Ondara is left, its
-downloaded copy is deleted too.
+Choose which components to remove and confirm. The configs Ondara replaced
+come back.
 
 > [!IMPORTANT]
 > Uninstall from macOS's own **Terminal** app, not Ghostty. The
@@ -96,17 +97,11 @@ Solarized, GitHub, One Dark and Light, and more; 33 in all). Ondara Menu can als
 
 ## Install options
 
-Options go after a `_`. Put `ONDARA_REF` in front to choose a version:
+Run these from the verified release or trusted checkout.
 
 ```sh
-# Install categories without any questions
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/tmac2k/ondara-macos/main/install.sh)" _ --only core,developer
-
-# Ondara Core only, no questions
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/tmac2k/ondara-macos/main/install.sh)" _ --yes
-
-# A specific release (installs come from releases only, never a branch)
-ONDARA_REF=0.1.0 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/tmac2k/ondara-macos/main/install.sh)"
+./install.sh --only core,developer
+./install.sh --yes
 ```
 
 | Option | What it does |
@@ -117,15 +112,17 @@ ONDARA_REF=0.1.0 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/tm
 | `--logo WHICH` | Sets the OmniWM menu bar logo for Ondara Core. Choose `omarchy`, `apple`, `colorful-apple`, `rainbow-blinds`, `white-blinds`, `black-apple`, or `black-blinds`. |
 | `--version` | Prints the Ondara version |
 
-To update, run the install command again. It downloads the new version and
-installs anything new.
+To update, verify and extract the new release, then run its installer.
 
 <details>
 <summary><b>Working from a clone</b> (for contributors)</summary>
 
 ```sh
 git clone --recurse-submodules https://github.com/tmac2k/ondara-macos.git
-cd ondara
+cd ondara-macos
+
+# Local build when the checkout has no signed launcher release
+(cd ondara-menu && ./build.sh)
 
 ./install.sh                          # menus
 ./install.sh --yes                    # Ondara Core, no questions
@@ -135,7 +132,8 @@ cd ondara
 ./uninstall.sh --yes                  # remove everything found
 ```
 
-Uninstalling leaves the clone itself in place.
+For a locally built launcher, deselect **Install Ondara Menu** in Advanced
+and keep **Start Ondara Menu** selected. Uninstalling leaves the clone in place.
 
 </details>
 
@@ -159,7 +157,7 @@ Uninstalling leaves the clone itself in place.
 - **OmniWM starts itself** once you turn on "start at login" in its own
   settings. Ondara runs nothing in the background for it.
 - **The themes are pinned.** In a clone, `themes/` is the ondara-themes
-  submodule. The curl installer downloads the ondara-themes release named in
+  submodule. The release installer downloads the ondara-themes release named in
   `themes.lock` and checks its SHA-256 before using it.
 
 </details>
@@ -208,8 +206,6 @@ scripts run them in order.
 | `themes/` | The [ondara-themes](https://github.com/tmac2k/ondara-themes) submodule: palettes, wallpapers, shared templates |
 | [`developer/`](developer/README.md) | Node.js, Java 25, Rancher Desktop, VS Code, and the Starship prompt |
 
-The curl installer keeps its copy of Ondara in `~/.local/share/ondara/source`.
-
 </details>
 
 ---
@@ -220,3 +216,9 @@ Ondara follows [Semantic Versioning](https://semver.org). The current
 version is in [`VERSION`](VERSION) (0.1.0), and releases are tagged `vX.Y.Z`.
 While Ondara is at **0.x**, any release can change how things behave or
 install.
+
+To publish a release, first build the [signed and notarized launcher](ondara-menu/README.md#build-a-public-release),
+commit the updated bundle and installer metadata, and tag that commit. Run
+`bash scripts/package-release.sh vX.Y.Z /path/to/release-private.pem /output/dir`.
+Upload the resulting `.tar.gz` and `.tar.gz.sig`. Keep the private key outside
+the repository and distribute its public key through an independent channel.

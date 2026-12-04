@@ -35,16 +35,14 @@
 # Usage: ./uninstall.sh [--yes]
 #   --yes   ask nothing, and remove everything found
 #
-# Without a checkout, like Homebrew's uninstaller:
-#   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/tmac2k/ondara-macos/main/uninstall.sh)"
-# It runs the copy the curl installer left in ~/.local/share/ondara/source
-# (downloading one when there is none), and once everything is removed, that
-# copy goes too.
-#
 # Runs on the Bash 3.2 that ships with macOS.
 set -euo pipefail
 
-ONDARA_REPO="tmac2k/ondara-macos"
+if [[ -z "${BASH_SOURCE[0]:-}" || ! -f "$(dirname "${BASH_SOURCE[0]}")/lib/tui.sh" ]]; then
+    printf 'Run ./uninstall.sh from a verified Ondara release or a trusted checkout.\n' >&2
+    exit 1
+fi
+
 ONDARA_SOURCE_DIR="${ONDARA_SOURCE_DIR:-$HOME/.local/share/ondara/source}"
 
 ondara_managed_source() {
@@ -53,86 +51,6 @@ ondara_managed_source() {
        -f "$marker" && ! -L "$marker" && -O "$marker" ]] &&
         grep -qxF 'tmac2k/ondara-macos source v1' "$marker"
 }
-
-# Run from curl rather than a checkout: there is nothing next to this script,
-# so run the uninstall.sh in ONDARA_SOURCE_DIR, the version that installed
-# Ondara, and download one first when it is not there. Everything happens in
-# this function, called on its last line, so a download of this script cut
-# off partway runs nothing.
-ondara_fetch_and_run() {
-    local ref="${ONDARA_REF:-}" latest url dir="$ONDARA_SOURCE_DIR" parent work="" legacy=0 short tty=/dev/stdin
-    fail() { printf '\n  ✗ %s\n\n' "$*" >&2; exit 1; }
-    [[ "$(uname -s)" == Darwin ]] || fail "Ondara is for macOS."
-    ((EUID != 0)) || fail "run this as your own user, not with sudo."
-    while [[ "$dir" == */ ]]; do dir="${dir%/}"; done
-    case "$dir/" in /|*/./*|*/../*|"$HOME"/) fail "ONDARA_SOURCE_DIR cannot be $dir." ;; esac
-    [[ "$dir" == /* ]] || fail "ONDARA_SOURCE_DIR must be an absolute path."
-    parent="$(dirname "$dir")"
-    mkdir -p "$parent" || fail "could not create $parent."
-    parent="$(cd -P "$parent" && pwd -P)" || fail "could not resolve $parent."
-    dir="${parent%/}/${dir##*/}"
-    [[ "$dir" != "$(cd -P "$HOME" && pwd -P)" ]] || fail "ONDARA_SOURCE_DIR cannot be your home directory."
-    mkdir "$dir.ondara-lock" || fail "could not lock $dir for the bootstrap."
-    trap '[[ -z "$work" ]] || rm -rf -- "$work"; rmdir "$dir.ondara-lock"' EXIT
-    if [[ -e "$dir" || -L "$dir" ]] && ! ondara_managed_source "$dir"; then
-        # Use a fresh uninstaller for a legacy copy at the original location.
-        # Keep the unmarked directory out of the uninstaller's reach.
-        if [[ "$ONDARA_SOURCE_DIR" == "$HOME/.local/share/ondara/source" &&
-              -d "$dir" && ! -L "$dir" && -O "$dir" && ! -e "$dir/.git" && ! -L "$dir/.git" &&
-              -f "$dir/VERSION" && -f "$dir/lib/tui.sh" && -f "$dir/install.sh" && -f "$dir/uninstall.sh" ]] &&
-              grep -qF 'ONDARA_REPO="tmac2k/ondara-macos"' "$dir/install.sh"; then
-            legacy=1
-        else
-            fail "$dir is not a Ondara-managed source directory. Run ./uninstall.sh from a trusted checkout, or choose an unused ONDARA_SOURCE_DIR."
-        fi
-    fi
-    if ((legacy)) || [[ ! -e "$dir" ]]; then
-        if [[ -z "$ref" ]]; then
-            latest="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$ONDARA_REPO/releases/latest" 2>/dev/null || true)"
-            case "$latest" in
-                */releases/tag/*) ref="${latest##*/releases/tag/}" ;;
-                *) fail "could not find a Ondara release to download (offline, or none published yet)." ;;
-            esac
-        fi
-        # Releases only: a version tag, never a branch.
-        [[ "$ref" =~ ^v?[0-9]+(\.[0-9]+)*$ ]] || fail "ONDARA_REF must be a released version, such as 0.1.0 (got $ref)."
-        url="https://github.com/$ONDARA_REPO/archive/refs/tags/v${ref#v}.tar.gz"
-        printf '\n  Downloading Ondara (%s) to remove it...\n' "$ref"
-        work="$(mktemp -d "$parent/.ondara-source.XXXXXX")" || fail "could not create a staging directory."
-        mkdir "$work/source"
-        if ! curl -fsSL "$url" | tar -xzf - -C "$work/source" --strip-components 1; then
-            fail "could not download Ondara $ref from $url"
-        fi
-        [[ ! -e "$work/source/.ondara-source" && ! -L "$work/source/.ondara-source" ]] ||
-            fail "the release contains a reserved bootstrap file."
-        printf '%s\n' 'tmac2k/ondara-macos source v1' >"$work/source/.ondara-source"
-    fi
-    local source_dir="${work:+$work/source}"
-    source_dir="${source_dir:-$dir}"
-    [[ -f "$source_dir/uninstall.sh" && ! -L "$source_dir/uninstall.sh" &&
-       -f "$source_dir/lib/tui.sh" && -f "$source_dir/VERSION" ]] ||
-        fail "the Ondara source is incomplete."
-    if [[ -n "$work" ]] && ((legacy == 0)); then
-        mv "$source_dir" "$dir"
-        rmdir "$work"
-    fi
-    if ((legacy)); then
-        printf '  Keeping the unmarked Ondara source at %s\n' "$dir"
-        if [[ ! -t 0 ]] && { : </dev/tty; } 2>/dev/null; then tty=/dev/tty; fi
-        local status=0
-        ONDARA_SOURCE_DIR="$source_dir" /bin/bash "$source_dir/uninstall.sh" ${1+"$@"} <"$tty" || status=$?
-        exit "$status"
-    fi
-    rmdir "$dir.ondara-lock"
-    trap - EXIT
-    short="$dir"; [[ "$dir" != "$HOME"/* ]] || short="~${dir#"$HOME"}"
-    export ONDARA_INSTALL_CMD="/bin/bash -c \"\$(curl -fsSL https://raw.githubusercontent.com/$ONDARA_REPO/main/install.sh)\""
-    export ONDARA_UNINSTALL_CMD="$short/uninstall.sh" ONDARA_SOURCE_DIR="$dir"
-    # Piped to bash, stdin is this script: the menus read the terminal instead.
-    if [[ ! -t 0 ]] && { : </dev/tty; } 2>/dev/null; then tty=/dev/tty; fi
-    exec /bin/bash "$dir/uninstall.sh" ${1+"$@"} <"$tty"
-}
-if [[ -z "${BASH_SOURCE[0]:-}" || ! -f "$(dirname "${BASH_SOURCE[0]}")/lib/tui.sh" ]]; then ondara_fetch_and_run ${1+"$@"}; fi
 
 ROOT="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 export ONDARA_INSTALL_CMD="${ONDARA_INSTALL_CMD:-./install.sh}" ONDARA_UNINSTALL_CMD="${ONDARA_UNINSTALL_CMD:-./uninstall.sh}"
@@ -234,7 +152,7 @@ record_names() { # <record file>
     local kind name out=""
     [[ -s "$1" ]] || return 0
     while IFS='|' read -r kind name; do
-        case "$kind" in formula|cask|script) out="${out:+$out, }$(known_name "$name")" ;; esac
+        case "$kind" in formula|cask|binary|script) out="${out:+$out, }$(known_name "$name")" ;; esac
     done <"$1"
     printf '%s' "$out"
 }

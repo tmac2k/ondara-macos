@@ -79,6 +79,11 @@ Neovim settings go there), `colors/`, `after/`, `ftplugin/`. If
 `~/.config/nvim` is itself a link (from a dotfiles manager, say), Ondara
 leaves it alone and puts nothing there.
 
+`ondara-lock.json` pins lazy.nvim and the plugins Ondara selects. The installer
+restores those revisions. Ondara keeps its copies under `~/.local/share/nvim/ondara`
+and preserves lockfile entries for plugins you add. Mason language servers and
+plugins you add or enable yourself use their own update mechanisms.
+
 `uninstall.sh` removes Ondara's files and what Neovim wrote for them, then
 puts back what it set aside. Files you added under `lua/` in the meantime are
 kept as `lua.bak.<timestamp>`. Neovim's own data stays: the plugins and

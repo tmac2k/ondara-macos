@@ -44,7 +44,8 @@ enum SelfTest {
         let failed = await call("commands", "run", "cmd:fails")
         check("failure reported", failed.status == 1 && failed.output.contains("status 3") && failed.output.contains("nope"), failed.output)
         check("unknown id exits 2", await call("commands", "run", "sys:nope").status == 2)
-        check("confirm needs --yes", await call("commands", "run", "win:quit-current").status == 1)
+        let confirmed = await call("commands", "run", "cmd:confirmed")
+        check("confirm needs --yes", confirmed.status == 1 && confirmed.output.contains("--yes"), confirmed.output)
 
         // Search through the live catalog, the way typing does.
         launcher.model.reset()
@@ -190,9 +191,10 @@ extension SelfTest {
 
         // The active Omarchy theme's metadata breaks: the Ondara theme takes over.
         check("apply again", await call(["omarchy", "apply", "local:omarchy-tokyo-test-theme"]).status == 0)
-        let metadata = Paths.stateDirectory + "/integrations/omarchy/metadata"
-        for f in (try? FileManager.default.contentsOfDirectory(atPath: metadata)) ?? [] {
-            try? Data("{".utf8).write(to: URL(fileURLWithPath: metadata + "/" + f))
+        let themes = Paths.stateDirectory + "/integrations/omarchy/themes"
+        for folder in (try? FileManager.default.contentsOfDirectory(atPath: themes)) ?? [] {
+            let record = themes + "/" + folder + "/.ondara-record.json"
+            try? Data("{".utf8).write(to: URL(fileURLWithPath: record))
         }
         // The in-memory last good appearance stays until the library is read again.
         _ = await call(["reload"])
@@ -230,7 +232,6 @@ extension SelfTest {
         let nord = await call(["omarchy", "install", "nord"])
         check("net: official install", nord.status == 0 && launcher.theme.id == "omarchy:official:nord", nord.output)
         // Its wallpapers, which Omarchy keeps in a repository of their own.
-        let themes = Paths.stateDirectory + "/integrations/omarchy/themes"
         let fm = FileManager.default
         let stills = ((try? fm.contentsOfDirectory(atPath: themes)) ?? []).filter { $0.hasPrefix("nord-") }
             .flatMap { (try? fm.contentsOfDirectory(atPath: themes + "/" + $0 + "/backgrounds")) ?? [] }

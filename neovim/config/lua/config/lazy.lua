@@ -3,22 +3,36 @@
 -- Extras you turn on with :LazyExtras load as well (LazyVim keeps those in
 -- lazyvim.json).
 
-local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
-if not (vim.uv or vim.loop).fs_stat(lazypath) then
-  local lazyrepo = "https://github.com/folke/lazy.nvim.git"
-  local out = vim.fn.system({ "git", "clone", "--filter=blob:none", "--branch=stable", lazyrepo, lazypath })
-  if vim.v.shell_error ~= 0 then
-    vim.api.nvim_echo({
-      { "Failed to clone lazy.nvim:\n", "ErrorMsg" },
-      { out, "WarningMsg" },
-    }, true, {})
-    -- Without a screen (Ondara's installer runs this headless), there is no key to wait for.
-    if #vim.api.nvim_list_uis() > 0 then
-      vim.api.nvim_echo({ { "\nPress any key to exit..." } }, true, {})
-      vim.fn.getchar()
-    end
-    os.exit(1)
+local config = vim.fn.stdpath("config")
+local data = vim.fn.stdpath("data") .. "/ondara"
+local uv = vim.uv or vim.loop
+local function read_json(path)
+  return vim.json.decode(table.concat(vim.fn.readfile(path), "\n"))
+end
+
+local pins = read_json(config .. "/ondara-lock.json")
+local lazy_pin = pins["lazy.nvim"]
+local lazypath = data .. "/lazy.nvim-" .. lazy_pin.commit
+if not uv.fs_stat(lazypath) then
+  vim.fn.mkdir(data, "p", 448)
+  local stage = assert(uv.fs_mkdtemp(data .. "/.lazy.nvim.XXXXXX"))
+  local function git(...)
+    local args = { "git", "-C", stage, "-c", "core.hooksPath=/dev/null", ... }
+    local output = vim.fn.system(args)
+    if vim.v.shell_error ~= 0 then error(output, 0) end
+    return vim.trim(output)
   end
+  local ok, err = pcall(function()
+    git("init", "--quiet", "--template=")
+    git("remote", "add", "origin", "https://github.com/" .. lazy_pin.repository .. ".git")
+    git("fetch", "--quiet", "--depth=1", "--no-tags", "--no-recurse-submodules", "origin", lazy_pin.commit)
+    git("checkout", "--quiet", "--detach", lazy_pin.commit)
+    assert(git("rev-parse", "HEAD") == lazy_pin.commit, "lazy.nvim commit mismatch")
+    local moved, move_error = uv.fs_rename(stage, lazypath)
+    assert(moved or uv.fs_stat(lazypath), move_error)
+  end)
+  vim.fn.delete(stage, "rf")
+  if not ok then error("Could not install pinned lazy.nvim: " .. tostring(err), 0) end
 end
 vim.opt.rtp:prepend(lazypath)
 
@@ -46,7 +60,7 @@ local spec = {
 
 -- The AI tools picked in Ondara's installer, from ondara-ai.lua, which the
 -- installer writes and removes: GitHub Copilot and Claude Code.
-local ok, ai = pcall(dofile, vim.fn.stdpath("config") .. "/ondara-ai.lua")
+local ok, ai = pcall(dofile, config .. "/ondara-ai.lua")
 if ok and type(ai) == "table" then
   if ai.copilot then
     table.insert(spec, { import = "lazyvim.plugins.extras.ai.copilot" })
@@ -60,8 +74,34 @@ end
 -- theme manager's lua/plugins/theme.lua, which picks the theme's colors.
 table.insert(spec, { import = "plugins" })
 
+-- Lazy reads its working lockfile before installing missing plugins. Seed it
+-- with Ondara's pins while keeping entries for user-added plugins.
+local lockfile = config .. "/lazy-lock.json"
+local lock = vim.fn.filereadable(lockfile) == 1 and read_json(lockfile) or {}
+local changed = false
+for name, pin in pairs(pins) do
+  local current = lock[name]
+  if not current or current.commit ~= pin.commit or current.branch ~= pin.branch then
+    lock[name] = { branch = pin.branch, commit = pin.commit }
+    changed = true
+  end
+  local pinned = { pin.repository, name = name, commit = pin.commit, optional = true }
+  if name == "lazy.nvim" then
+    pinned.branch = pin.branch
+    pinned.pin = true
+  end
+  table.insert(spec, pinned)
+end
+if changed then
+  local temporary = lockfile .. "." .. vim.fn.getpid() .. ".tmp"
+  assert(vim.fn.writefile({ vim.json.encode(lock) }, temporary) == 0)
+  assert(uv.fs_rename(temporary, lockfile))
+end
+
 require("lazy").setup({
   spec = spec,
+  root = data .. "/plugins",
+  lockfile = lockfile,
   defaults = { lazy = false, version = false },
   install = { colorscheme = { "ondara", "tokyonight", "habamax" } },
   checker = { enabled = true, notify = false },

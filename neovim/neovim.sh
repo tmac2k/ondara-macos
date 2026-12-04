@@ -17,7 +17,7 @@ NVIM_ITEMS=(
 )
 
 # The files Ondara places, relative to NVIM_CONFIG and to config/ here.
-NVIM_FILES=(init.lua lua/config/lazy.lua lua/plugins/ondara-aws.lua)
+NVIM_FILES=(init.lua lua/config/lazy.lua lua/plugins/ondara-aws.lua ondara-lock.json)
 # What would get in the way of Ondara's config: another config's entry
 # point, its modules, and its plugin records. The first install sets these
 # aside next to themselves; uninstall.sh puts them back. Other files in the

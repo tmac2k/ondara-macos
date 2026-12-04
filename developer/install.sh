@@ -15,13 +15,12 @@
 # their colors.
 #
 # Usage: ./install.sh [--dry-run] [--only LIST] [--yes] [--use-ondara-prompt]
-#                     [--starship-script]
+#                     [--starship-binary]
 #   --dry-run            show what would change without touching anything
 #   --only LIST          only these, comma-separated (node,java,rancher,vscode,starship)
 #   --yes                ask nothing; a prompt setup of yours is left alone
 #   --use-ondara-prompt  turn on Ondara's prompt even over a prompt setup of yours
-#   --starship-script    without Homebrew, install Starship with its official
-#                        script (https://starship.rs/install.sh) into ~/.local/bin
+#   --starship-binary    without Homebrew, install the pinned Starship release into ~/.local/bin
 #
 # Runs on the Bash 3.2 that ships with macOS.
 set -euo pipefail
@@ -32,14 +31,14 @@ DRY_RUN=0
 ONLY=""
 ASSUME_YES=0
 USE_ONDARA=0
-STARSHIP_SCRIPT=0
+STARSHIP_BINARY=0
 
 while (($#)); do
     case "$1" in
         --dry-run) DRY_RUN=1 ;;
         --yes|-y) ASSUME_YES=1 ;;
         --use-ondara-prompt) USE_ONDARA=1 ;;
-        --starship-script) STARSHIP_SCRIPT=1 ;;
+        --starship-binary|--starship-script) STARSHIP_BINARY=1 ;;
         --only)
             shift; [[ $# -gt 0 ]] || { echo "--only needs a list (try --help)" >&2; exit 2; }
             ONLY="$1"
@@ -67,33 +66,40 @@ todo=()
 failed=0
 brew=""
 
-# Starship from its official script, into ~/.local/bin (no sudo). Downloaded to
-# a file first, so a cut-off download never runs half a script.
-starship_from_script() {
-    local tmp dir="$HOME/.local/bin"
-    echo "  +  Starship (official installer into $(short_path "$dir"))"
-    if ((DRY_RUN)); then echo "    would run: curl -fsSL https://starship.rs/install.sh | sh -s -- --yes --bin-dir $dir"; return 0; fi
-    tmp="$(mktemp "${TMPDIR:-/tmp}/starship-install.XXXXXX")"
-    if ! curl -fsSL --retry 2 https://starship.rs/install.sh -o "$tmp"; then
-        rm -f -- "$tmp"
-        echo "  !  could not download https://starship.rs/install.sh (offline?); run this again later" >&2
+# The official release assets and SHA-256 digests published for v1.27.0.
+starship_from_release() (
+    local work arch sha actual url dir="$HOME/.local/bin" version="1.27.0"
+    case "$(uname -m)" in
+        arm64) arch=aarch64; sha=5362da8cb2928f98f3ce0ffda697cf0f8de70081db000dae316d6d3a404f6cf0 ;;
+        x86_64) arch=x86_64; sha=344e4d38787e0aa86dd522ae5462e6fb6da1227691f81a79ffed480a4563ccb3 ;;
+        *) echo "  !  no pinned macOS Starship release for this architecture" >&2; return 1 ;;
+    esac
+    url="https://github.com/starship/starship/releases/download/v$version/starship-$arch-apple-darwin.tar.gz"
+    echo "  +  Starship $version (verified release into $(short_path "$dir"))"
+    if ((DRY_RUN)); then echo "    would download and verify $url"; return 0; fi
+    work="$(mktemp -d "${TMPDIR:-/tmp}/ondara-starship.XXXXXX")" || return 1
+    trap 'rm -rf -- "$work"' EXIT
+    /usr/bin/curl -q -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 120 \
+        -o "$work/release.tar.gz" "$url" || return 1
+    actual="$(/usr/bin/shasum -a 256 "$work/release.tar.gz")" || return 1
+    if [[ "${actual%% *}" != "$sha" ]]; then
+        echo "  !  Starship release checksum mismatch" >&2
         return 1
     fi
-    mkdir -p "$dir"
-    sh "$tmp" --yes --bin-dir "$dir" || { rm -f -- "$tmp"; echo "  !  Starship's installer failed" >&2; return 1; }
-    rm -f -- "$tmp"
-    [[ -x "$dir/starship" ]] && record "script|$dir/starship"
-}
+    /usr/bin/tar -xOzf "$work/release.tar.gz" starship >"$work/starship" && [[ -s "$work/starship" ]] || return 1
+    mkdir -p "$dir" && /usr/bin/install -m 755 "$work/starship" "$dir/starship" || return 1
+    record "binary|$dir/starship"
+)
 
 # Installs one tool. Returns 1 when it could not be installed.
 install_tool() {
     local key="$1" kind="$2" name="$3" label="$4"
     if [[ -z "$brew" ]] && ! brew="$(find_brew)"; then
         brew=""
-        if [[ "$key" == starship ]] && ((STARSHIP_SCRIPT)); then starship_from_script; return; fi
+        if [[ "$key" == starship ]] && ((STARSHIP_BINARY)); then starship_from_release; return; fi
         echo "  !  $label needs Homebrew, which is not installed; Ondara does not install it for you" >&2
         if [[ "$key" == starship ]]; then
-            todo+=("Starship: install Homebrew (https://brew.sh) and run this again, or run it with --starship-script to use Starship's official installer (no Homebrew, into ~/.local/bin).")
+            todo+=("Starship: install Homebrew (https://brew.sh) and run this again, or use --starship-binary to install the verified release into ~/.local/bin without Homebrew.")
         else
             todo+=("$label: install Homebrew (https://brew.sh), then run this again.")
         fi

@@ -27,111 +27,13 @@
 #                 black-apple, or black-blinds.
 #   --version     print the Ondara version (from VERSION) and exit
 #
-# Without a checkout, like Homebrew's installer (ONDARA_REF picks a released
-# version such as 0.1.0; the default is the latest release, and there is no
-# installing from a branch):
-#   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/tmac2k/ondara-macos/main/install.sh)"
-# It downloads Ondara to ~/.local/share/ondara/source and runs this from
-# there; that copy's uninstall.sh removes everything again, the copy too.
-#
 # Runs on the Bash 3.2 that ships with macOS.
 set -euo pipefail
 
-ONDARA_REPO="tmac2k/ondara-macos"
-ONDARA_SOURCE_DIR="${ONDARA_SOURCE_DIR:-$HOME/.local/share/ondara/source}"
-
-ondara_managed_source() {
-    local dir="$1" marker="$1/.ondara-source"
-    [[ -d "$dir" && ! -L "$dir" && -O "$dir" && ! -e "$dir/.git" && ! -L "$dir/.git" &&
-       -f "$marker" && ! -L "$marker" && -O "$marker" ]] &&
-        grep -qxF 'tmac2k/ondara-macos source v1' "$marker"
-}
-
-# Run from curl rather than a checkout: there is nothing next to this script,
-# so download Ondara into ONDARA_SOURCE_DIR and run the install.sh in it.
-# Everything happens in this function, called on its last line, so a
-# download of this script cut off partway runs nothing.
-ondara_fetch_and_run() {
-    local ref="${ONDARA_REF:-}" latest url dir="$ONDARA_SOURCE_DIR" parent work="" legacy=0 short tty=/dev/stdin
-    fail() { printf '\n  ✗ %s\n\n' "$*" >&2; exit 1; }
-    [[ "$(uname -s)" == Darwin ]] || fail "Ondara is for macOS."
-    ((EUID != 0)) || fail "run this as your own user, not with sudo."
-    while [[ "$dir" == */ ]]; do dir="${dir%/}"; done
-    case "$dir/" in /|*/./*|*/../*|"$HOME"/) fail "ONDARA_SOURCE_DIR cannot be $dir." ;; esac
-    [[ "$dir" == /* ]] || fail "ONDARA_SOURCE_DIR must be an absolute path."
-    parent="$(dirname "$dir")"
-    mkdir -p "$parent" || fail "could not create $parent."
-    parent="$(cd -P "$parent" && pwd -P)" || fail "could not resolve $parent."
-    dir="${parent%/}/${dir##*/}"
-    [[ "$dir" != "$(cd -P "$HOME" && pwd -P)" ]] || fail "ONDARA_SOURCE_DIR cannot be your home directory."
-    mkdir "$dir.ondara-lock" || fail "could not lock $dir for the bootstrap."
-    cleanup_source() {
-        if [[ -n "$work" && -d "$work/previous" ]]; then
-            if [[ ! -e "$dir" && ! -L "$dir" ]] && mv "$work/previous" "$dir"; then
-                rm -rf -- "$work"
-            else
-                printf '  Kept the previous Ondara source at %s\n' "$work/previous" >&2
-            fi
-        elif [[ -n "$work" ]]; then
-            rm -rf -- "$work"
-        fi
-        rmdir "$dir.ondara-lock"
-    }
-    trap cleanup_source EXIT
-    if [[ -e "$dir" || -L "$dir" ]] && ! ondara_managed_source "$dir"; then
-        # Older bootstraps had no marker. Preserve a recognizable copy from
-        # the original default location when upgrading it.
-        if [[ "$ONDARA_SOURCE_DIR" == "$HOME/.local/share/ondara/source" &&
-              -d "$dir" && ! -L "$dir" && -O "$dir" && ! -e "$dir/.git" && ! -L "$dir/.git" &&
-              -f "$dir/VERSION" && -f "$dir/lib/tui.sh" && -f "$dir/install.sh" && -f "$dir/uninstall.sh" ]] &&
-              grep -qF 'ONDARA_REPO="tmac2k/ondara-macos"' "$dir/install.sh"; then
-            legacy=1
-        else
-            fail "$dir is not a Ondara-managed source directory. Choose an unused ONDARA_SOURCE_DIR."
-        fi
-    fi
-    if [[ -z "$ref" ]]; then
-        # The latest release redirects to its tag; without one, to the releases page.
-        latest="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$ONDARA_REPO/releases/latest" 2>/dev/null || true)"
-        case "$latest" in
-            */releases/tag/*) ref="${latest##*/releases/tag/}" ;;
-            *) fail "could not find a Ondara release to install (offline, or none published yet)." ;;
-        esac
-    fi
-    # Releases only: a version tag, never a branch.
-    [[ "$ref" =~ ^v?[0-9]+(\.[0-9]+)*$ ]] || fail "ONDARA_REF must be a released version, such as 0.1.0 (got $ref)."
-    url="https://github.com/$ONDARA_REPO/archive/refs/tags/v${ref#v}.tar.gz"
-    printf '\n  Downloading Ondara (%s)...\n' "$ref"
-    work="$(mktemp -d "$parent/.ondara-source.XXXXXX")" || fail "could not create a staging directory."
-    mkdir "$work/source"
-    if ! curl -fsSL "$url" | tar -xzf - -C "$work/source" --strip-components 1; then
-        fail "could not download Ondara $ref from $url"
-    fi
-    [[ -f "$work/source/install.sh" && ! -L "$work/source/install.sh" &&
-       -f "$work/source/uninstall.sh" && ! -L "$work/source/uninstall.sh" &&
-       -f "$work/source/lib/tui.sh" && -f "$work/source/VERSION" ]] ||
-        fail "the download of Ondara $ref is not complete."
-    [[ ! -e "$work/source/.ondara-source" && ! -L "$work/source/.ondara-source" ]] ||
-        fail "the release contains a reserved bootstrap file."
-    printf '%s\n' 'tmac2k/ondara-macos source v1' >"$work/source/.ondara-source"
-    if [[ -e "$dir" ]]; then mv "$dir" "$work/previous" || fail "could not move the previous source aside."; fi
-    mv "$work/source" "$dir" || fail "could not install the new source."
-    if ((legacy)); then
-        printf '  Kept the previous Ondara source at %s\n' "$work/previous"
-    else
-        rm -rf -- "$work"
-    fi
-    rmdir "$dir.ondara-lock"
-    trap - EXIT
-    short="$dir"; [[ "$dir" != "$HOME"/* ]] || short="~${dir#"$HOME"}"
-    printf '  Ondara %s is in %s\n' "$(cat "$dir/VERSION")" "$short"
-    export ONDARA_INSTALL_CMD="/bin/bash -c \"\$(curl -fsSL https://raw.githubusercontent.com/$ONDARA_REPO/main/install.sh)\""
-    export ONDARA_UNINSTALL_CMD="$short/uninstall.sh" ONDARA_SOURCE_DIR="$dir"
-    # Piped to bash, stdin is this script: the menus read the terminal instead.
-    if [[ ! -t 0 ]] && { : </dev/tty; } 2>/dev/null; then tty=/dev/tty; fi
-    exec /bin/bash "$dir/install.sh" ${1+"$@"} <"$tty"
-}
-if [[ -z "${BASH_SOURCE[0]:-}" || ! -f "$(dirname "${BASH_SOURCE[0]}")/lib/tui.sh" ]]; then ondara_fetch_and_run ${1+"$@"}; fi
+if [[ -z "${BASH_SOURCE[0]:-}" || ! -f "$(dirname "${BASH_SOURCE[0]}")/lib/tui.sh" ]]; then
+    printf 'Run ./install.sh from a verified Ondara release or a trusted checkout.\n' >&2
+    exit 1
+fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export ONDARA_INSTALL_CMD="${ONDARA_INSTALL_CMD:-./install.sh}" ONDARA_UNINSTALL_CMD="${ONDARA_UNINSTALL_CMD:-./uninstall.sh}"

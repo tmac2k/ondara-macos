@@ -39,19 +39,18 @@ final class OmarchyIntegration: ExternalThemeProvider {
     // MARK: Lifecycle
 
     func start() {
-        let service = self.service
-        Task.detached(priority: .utility) {
-            service.library.clearStaging()
-            service.library.revalidateOutdated()
-            let (records, problems) = service.library.records()
-            let cache = service.loadCache()
-            await MainActor.run { [weak self] in
-                guard let self else { return }
-                self.loaded = true
-                self.cache = cache
-                self.setRecords(records, problems)
-            }
-        }
+        enqueue(Job(key: "startup", message: "Loading installed themes…") { [weak self, service] in
+            guard let self else { return }
+            let (records, problems, cache) = await Task.detached(priority: .utility) {
+                service.library.clearStaging()
+                service.library.revalidateOutdated()
+                let (records, problems) = service.library.records()
+                return (records, problems, service.loadCache())
+            }.value
+            self.loaded = true
+            self.cache = cache
+            self.setRecords(records, problems)
+        })
     }
 
     private func setRecords(_ records: [OmarchyThemeRecord], _ problems: [String]) {
@@ -503,9 +502,7 @@ final class OmarchyIntegration: ExternalThemeProvider {
     private struct Job {
         let key: String
         let message: String
-        let apply: Bool
-        let generation: Int
-        let work: @Sendable (OmarchyThemeService, @escaping @Sendable (String) -> Void) async throws -> (String, String?)
+        let work: @MainActor () async -> Void
     }
 
     private func isQueued(_ key: String) -> Bool {
@@ -518,7 +515,43 @@ final class OmarchyIntegration: ExternalThemeProvider {
     private func run(_ key: String, _ message: String, apply: Bool,
                      _ work: @escaping @Sendable (OmarchyThemeService, @escaping @Sendable (String) -> Void) async throws -> (String, String?)) {
         guard !isQueued(key) else { notify?("Already working on it: \(message)", false); return }
-        queued.append(Job(key: key, message: message, apply: apply, generation: themeGeneration?() ?? 0, work: work))
+        let generation = themeGeneration?() ?? 0
+        enqueue(Job(key: key, message: message) { [weak self, service] in
+            guard let self else { return }
+            let progress: @Sendable (String) -> Void = { [weak self] text in
+                Task { @MainActor in
+                    guard let self, self.running?.key == key else { return }
+                    self.running?.message = text
+                    self.onChange?()
+                }
+            }
+            let (outcome, records, problems, cache) = await Task.detached(priority: .userInitiated) {
+                let outcome: Result<(String, String?), Error>
+                do { outcome = .success(try await work(service, progress)) } catch { outcome = .failure(error) }
+                let (records, problems) = service.library.records()
+                return (outcome, records, problems, service.loadCache())
+            }.value
+            self.cache = cache
+            switch outcome {
+            case .failure(let error):
+                let failure = (error as? OmarchyInstallError)?.message ?? error.localizedDescription
+                if key.hasPrefix("catalog:") { self.catalogErrors[key] = "Could not refresh: \(failure)" }
+                self.setRecords(records, problems)
+                self.notify?(failure, true)
+            case .success(let (text, themeID)):
+                self.catalogErrors.removeValue(forKey: key)
+                self.setRecords(records, problems)
+                if apply, let themeID, (self.themeGeneration?() ?? 0) == generation, let error = self.activate?(themeID) {
+                    self.notify?(error, true)
+                } else {
+                    self.notify?(text, false)
+                }
+            }
+        })
+    }
+
+    private func enqueue(_ job: Job) {
+        queued.append(job)
         if running == nil { startNext() } else { onChange?() }
     }
 
@@ -527,39 +560,11 @@ final class OmarchyIntegration: ExternalThemeProvider {
         let job = queued.removeFirst()
         running = (job.key, job.message)
         onChange?()
-        let service = self.service
-        let key = job.key
-        let progress: @Sendable (String) -> Void = { [weak self] text in
-            Task { @MainActor in
-                guard let self, self.running?.key == key else { return }
-                self.running?.message = text
-                self.onChange?()
-            }
-        }
-        Task.detached(priority: .userInitiated) {
-            let outcome: Result<(String, String?), Error>
-            do { outcome = .success(try await job.work(service, progress)) } catch { outcome = .failure(error) }
-            let (records, problems) = service.library.records()
-            let cache = service.loadCache()
-            let failure: String? = if case .failure(let e) = outcome { (e as? OmarchyInstallError)?.message ?? e.localizedDescription } else { nil }
-            let success: (String, String?)? = try? outcome.get()
-            await MainActor.run { [weak self] in
-                guard let self else { return }
-                self.running = nil
-                self.cache = cache
-                if key.hasPrefix("catalog:") { self.catalogErrors[key] = failure.map { "Could not refresh: \($0)" } }
-                self.setRecords(records, problems)
-                if let failure {
-                    self.notify?(failure, true)
-                } else if let (text, themeID) = success {
-                    if job.apply, let themeID, (self.themeGeneration?() ?? 0) == job.generation, let error = self.activate?(themeID) {
-                        self.notify?(error, true)
-                    } else {
-                        self.notify?(text, false)
-                    }
-                }
-                self.startNext()
-            }
+        Task { [weak self] in
+            await job.work()
+            guard let self else { return }
+            self.running = nil
+            if self.queued.isEmpty { self.onChange?() } else { self.startNext() }
         }
     }
 
@@ -612,6 +617,17 @@ final class OmarchyIntegration: ExternalThemeProvider {
 
     func handleCLI(_ args: [String]) async -> IPCResponse {
         let sub = args.first ?? "status"
+        if ["status", "help", "-h", "--help"].contains(sub) { return await executeCLI(args) }
+        return await withCheckedContinuation { continuation in
+            enqueue(Job(key: "cli:\(UUID().uuidString)", message: "Processing theme request…") {
+                let response = await self.executeCLI(args)
+                continuation.resume(returning: response)
+            })
+        }
+    }
+
+    private func executeCLI(_ args: [String]) async -> IPCResponse {
+        let sub = args.first ?? "status"
         let rest = Array(args.dropFirst())
         let service = self.service
         func reload() async {
@@ -646,7 +662,6 @@ final class OmarchyIntegration: ExternalThemeProvider {
 
         switch sub {
         case "status":
-            if !loaded { await reload() }
             return .ok(statusLines(activeThemeID: nil).joined(separator: "\n"))
         case "list":
             await reload()
@@ -703,7 +718,8 @@ final class OmarchyIntegration: ExternalThemeProvider {
             return await installThenApply { try service.importLocalTheme(path) }
         case "check":
             guard let path = rest.first else { return .fail("usage: ondara-menu omarchy check <folder>", status: 2) }
-            switch service.checkCompatibility(path) {
+            let compatibility = await Task.detached { service.checkCompatibility(path) }.value
+            switch compatibility {
             case .failure(let e): return .fail("incompatible: \(e.message)")
             case .success(let (appearance, warnings)):
                 return .ok((["compatible: \(appearance.appearance), background \(appearance.background.hexString), accent \(appearance.accent.hexString)"]

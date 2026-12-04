@@ -66,8 +66,8 @@ in the top-level checklist). The installer then runs `theme-starship enable`:
 1. Uses the Starship that is there (Homebrew on Apple silicon or Intel,
    `HOMEBREW_PREFIX`, PATH, `~/.local/bin`, cargo), else installs it with
    Homebrew. Without Homebrew, Ondara does not install Homebrew for you: install
-   it from https://brew.sh, or run `./install.sh --starship-script` to use
-   Starship's official installer (into `~/.local/bin`, no sudo).
+   it from https://brew.sh, or run `./install.sh --starship-binary` to install a
+   checksum-verified Starship release into `~/.local/bin`.
 2. Checks your zsh setup (in `$ZDOTDIR` when you set one, also in `~/.zshenv`).
    If you already start Starship, set `STARSHIP_CONFIG`, use another prompt
    (Powerlevel10k, Oh My Zsh themes, Pure, Spaceship, Oh My Posh), or have your

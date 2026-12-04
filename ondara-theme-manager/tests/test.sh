@@ -87,8 +87,10 @@ echo "3. theme-bg-next cycles and wraps"
 "$BIN/theme-bg-next" >/dev/null; check "second" same "$(bg)" 1-horizon.png
 "$BIN/theme-bg-next" >/dev/null; check "third" same "$(bg)" 2-drift.png
 "$BIN/theme-bg-next" >/dev/null; check "fourth" same "$(bg)" 6-lowpoly-hill-village.jpg
-"$BIN/theme-bg-next" >/dev/null; check "fifth, the last" same "$(bg)" 7-cyber-robot.jpg
-"$BIN/theme-bg-next" >/dev/null; check "back to the first" same "$(bg)" 0-glow.png
+"$BIN/theme-bg-next" >/dev/null; check "fifth" same "$(bg)" 7-cyber-robot.jpg
+latte_bgs="$(find "$THEMES/catppuccin-latte/backgrounds" -maxdepth 1 -type f \( -name '*.png' -o -name '*.jpg' -o -name '*.jpeg' \) -exec basename {} \; | LC_ALL=C sort)"
+"$BIN/theme-bg-set" "$THEMES/catppuccin-latte/backgrounds/$(tail -n 1 <<<"$latte_bgs")"
+"$BIN/theme-bg-next" >/dev/null; check "back to the first" same "$(bg)" "$(head -n 1 <<<"$latte_bgs")"
 check "theme-bg-set takes any image" "$BIN/theme-bg-set" "$THEMES/gruvbox/backgrounds/1-horizon.png"
 check "  and points current/background at it" same "$(readlink "$CUR/background")" "$THEMES/gruvbox/backgrounds/1-horizon.png"
 

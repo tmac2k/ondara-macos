@@ -68,7 +68,7 @@ red = "#d20f39"
 yellow = "#df8e1d"
 """
 
-let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0])
+let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=")!
 
 // MARK: - Palette
 
@@ -268,7 +268,7 @@ let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0])
         #expect(rec.compatibilityStatus == .compatible)
         #expect(rec.preview == "preview.png")
         let files = try FileManager.default.contentsOfDirectory(atPath: library.themeDirectory(rec.slug)).sorted()
-        #expect(files == ["colors.toml", "preview.png", "shell.toml"])
+        #expect(files == [OmarchyLibrary.recordName, "colors.toml", "preview.png", "shell.toml"])
         // Applying reads the cached appearance only.
         #expect(try service.appearance(id: rec.id).get() == rec.appearance)
         #expect(library.records().records.map(\.id) == ["local:my-theme"])
@@ -358,7 +358,7 @@ let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0])
         #expect(records.map(\.id) == [rec.id])
         #expect(problems.count == 1)
         // The active theme's own metadata corrupted: applying fails cleanly.
-        try Data("garbage".utf8).write(to: URL(fileURLWithPath: library.metadataDirectory + "/\(rec.slug).json"))
+        try Data("garbage".utf8).write(to: URL(fileURLWithPath: library.themeDirectory(rec.slug) + "/" + OmarchyLibrary.recordName))
         let service = OmarchyThemeService(library: library)
         guard case .failure = service.appearance(id: rec.id) else { Issue.record("expected failure"); return }
     }
@@ -372,6 +372,27 @@ let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0])
         let cache = OmarchyCatalogCache(official: OmarchyOfficialListing(branch: "quattro", revision: String(repeating: "a", count: 40), themes: ["nord"], fetchedAt: Date(timeIntervalSince1970: 0)))
         try cache.save(library.catalogCacheFile)
         #expect(OmarchyCatalogCache.load(library.catalogCacheFile) == cache)
+    }
+
+    @Test func anUpdateReplacesLegacyMetadataAndFilesTogether() throws {
+        let s = Scratch()
+        let library = OmarchyLibrary(root: s.path + "/o")
+        let folder = s.folder("theme", ["colors.toml": tokyoNight])
+        let source = OmarchySource(kind: .local, location: folder)
+        let original = try library.install(from: folder, source: source, name: "Theme")
+        let theme = library.themeDirectory(original.slug)
+        let oldRecord = library.metadataDirectory + "/\(original.slug).json"
+        let newRecord = theme + "/" + OmarchyLibrary.recordName
+        try FileManager.default.createDirectory(atPath: library.metadataDirectory, withIntermediateDirectories: true)
+        try FileManager.default.moveItem(atPath: newRecord, toPath: oldRecord)
+        #expect(library.record(id: original.id) == original)
+
+        s.write(Data(latte.utf8), "theme/colors.toml")
+        let updated = try library.install(from: folder, source: source, name: "Theme")
+        #expect(FileManager.default.fileExists(atPath: newRecord))
+        #expect(!FileManager.default.fileExists(atPath: oldRecord))
+        #expect(try String(contentsOfFile: theme + "/colors.toml", encoding: .utf8) == latte)
+        #expect(library.record(id: updated.id) == updated)
     }
 
     @Test func adapterUpgradeKeepsTheLastGoodAppearance() throws {
@@ -557,8 +578,8 @@ let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0])
 
     @Test func imageSniffing() {
         #expect(SafeThemeCopy.isImage(png))
-        #expect(SafeThemeCopy.isImage(Data([0xFF, 0xD8, 0xFF, 0xE0])))
-        #expect(SafeThemeCopy.isImage(Data("RIFF\0\0\0\0WEBPVP8 ".utf8)))
+        #expect(!SafeThemeCopy.isImage(Data([0xFF, 0xD8, 0xFF, 0xE0])))
+        #expect(!SafeThemeCopy.isImage(Data("RIFF\0\0\0\0WEBPVP8 ".utf8)))
         #expect(!SafeThemeCopy.isImage(Data("<svg/>".utf8)))
     }
 }
@@ -606,14 +627,14 @@ struct LiveUpstreamTests {
                                  "vscode.json": "{\"name\": \"Tokyo Night\", \"extension\": \"enkia.tokyo-night\"}\n",
                                  "backgrounds/2-notes.txt": "hi", "backgrounds/intros/0-a.mp4": "video"])
         s.write(png, "t/backgrounds/0-road.png")
-        s.write(Data([0xFF, 0xD8, 0xFF, 0xE0, 1, 2]), "t/backgrounds/1-sea.jpg")
+        s.write(png, "t/backgrounds/1-sea.png")
         s.write(Data("not an image".utf8), "t/backgrounds/3-fake.png")
         s.write(Data([0, 0, 0, 0x18]) + Data("ftypmp42".utf8), "t/backgrounds/4-clip.mp4")
         try FileManager.default.createSymbolicLink(atPath: src + "/backgrounds/5-link.png", withDestinationPath: "/etc/passwd")
         let library = OmarchyLibrary(root: s.path + "/o")
         let rec = try library.install(from: src, source: OmarchySource(kind: .local, location: src), name: "T")
         let dir = library.themeDirectory(rec.slug)
-        #expect(try FileManager.default.contentsOfDirectory(atPath: dir + "/backgrounds").sorted() == ["0-road.png", "1-sea.jpg"])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir + "/backgrounds").sorted() == ["0-road.png", "1-sea.png"])
         #expect(FileManager.default.fileExists(atPath: dir + "/btop.theme"))
         #expect(FileManager.default.fileExists(atPath: dir + "/vscode.json"))
         #expect(rec.preview == "backgrounds/0-road.png")
@@ -709,7 +730,7 @@ struct LiveUpstreamTests {
         let library = OmarchyLibrary(root: s.path + "/o")
         let rec = try library.install(from: src, source: OmarchySource(kind: .git, location: "https://github.com/Justikun/omarchy-osaka-jade-theme"), name: "Osaka Jade")
         let files = try FileManager.default.contentsOfDirectory(atPath: library.themeDirectory(rec.slug)).sorted()
-        #expect(files == ["btop.theme", "colors.toml", "preview.png"])
+        #expect(files == [OmarchyLibrary.recordName, "btop.theme", "colors.toml", "preview.png"])
         #expect(rec.appearance.background == RGBA(hex: "#111c18"))
         #expect(rec.warnings.contains { $0.contains("alacritty.toml") })
     }

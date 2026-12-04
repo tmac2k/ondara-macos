@@ -172,7 +172,8 @@ struct OmarchyHTTP: Sendable {
     /// bytes, which a slow server can keep short for as long as it likes.
     var maxSeconds: TimeInterval = 300
 
-    func get(_ urlString: String, accept: String = "*/*", session suppliedSession: URLSession? = nil) async throws(OmarchyInstallError) -> Data? {
+    func get(_ urlString: String, accept: String = "*/*", session suppliedSession: URLSession? = nil,
+             accountForBody: (Int) -> Void = { _ in }) async throws(OmarchyInstallError) -> Data? {
         guard let url = URL(string: urlString), url.scheme == "https" else { throw OmarchyInstallError("bad URL \(urlString)") }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         request.setValue("ondara-menu", forHTTPHeaderField: "User-Agent")
@@ -191,9 +192,10 @@ struct OmarchyHTTP: Sendable {
         guard (200..<300).contains(status) else {
             throw OmarchyInstallError("\(url.host ?? "the server") answered \(status)\(status == 403 ? " (GitHub's rate limit? try again later)" : "")")
         }
-        let tooLarge = OmarchyInstallError("\(url.lastPathComponent) is larger than \(maxBytes / 1_048_576) MB")
+        let tooLarge = OmarchyInstallError("\(url.lastPathComponent) exceeds the \(maxBytes)-byte download limit")
         if response.expectedContentLength > Int64(maxBytes) { throw tooLarge }
         var data = Data()
+        defer { accountForBody(data.count) }
         do {
             for try await byte in bytes {
                 guard data.count < maxBytes else { throw tooLarge }

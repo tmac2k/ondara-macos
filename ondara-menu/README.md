@@ -35,20 +35,29 @@ Needs macOS 14 or later. No Xcode or compiler is needed.
 ./install.sh
 ```
 
-The repo includes the prebuilt app in `release/`: one build that runs natively
-on Apple silicon and Intel Macs, on macOS 14 and later. The installer checks it
-against its SHA-256, installs `~/Applications/OndaraMenu.app`, links the
-`ondara-menu` command, installs the JetBrainsMono Nerd Font the default theme
-uses (a pinned, checksum-verified Nerd Fonts release into `~/Library/Fonts`,
-skipped when it is already there), and starts the launcher. A checklist opens first (Space
-toggles, Enter reviews, q quits); `--yes` skips it, and `--only app,font,start` skips it
-and installs just the items named. To install a different zip,
-such as one copied from another Mac, run `./install.sh --zip PATH`.
+In a verified Ondara release, the installer checks the prebuilt universal
+app's SHA-256, Developer ID team, and macOS distribution assessment before it
+installs `~/Applications/OndaraMenu.app` and links `ondara-menu`. It also
+offers to install the checksum-verified JetBrainsMono Nerd Font and start the
+launcher. Use `--yes` to skip the checklist or `--only app,font,start` to select
+individual items. Use `--check-release` to check the bundle without installing.
 
-To replace the bundled build after changing the code, run
-`./build.sh --universal --package`, copy `dist/OndaraMenu-<version>-x86_64-arm64.zip`
-into `release/`, and update `RELEASE_VERSION` and `RELEASE_SHA256` in
-`install.sh`.
+## Build a public release
+
+On a signing Mac, configure a Developer ID Application identity and a
+`notarytool` Keychain profile. Then run this from `ondara-menu/` with your
+identity, Apple team ID, and profile name.
+
+```sh
+SIGN_IDENTITY='Developer ID Application: Your Name (YOURTEAMID)' \
+  SIGN_TEAM_ID=YOURTEAMID NOTARY_PROFILE=ondara-release \
+  ./build.sh --universal --package
+```
+
+The build submits the app for notarization, staples the ticket, verifies the
+bundle, and updates the archive and its installer metadata. The signed source
+release supplies the expected Apple team ID. A checkout with the old ad hoc
+archive can still build the app locally.
 
 Developers who want to build from source can run `build.sh`, which needs Xcode
 or the command line tools with Swift 6.2+. It builds a release binary, installs
@@ -70,29 +79,9 @@ there.
 
 ### Option A: copy a prebuilt app (no Xcode on the other Mac)
 
-On the Mac that has Xcode, build one app that contains both Apple silicon
-and Intel code, and zip it:
-
-```bash
-./build.sh --universal --package
-```
-
-This writes `dist/OndaraMenu-<version>-x86_64-arm64.zip`. Copy the zip to
-the other Mac (AirDrop, a USB stick, `scp`, …), then on that Mac:
-
-```bash
-mkdir -p ~/Applications ~/.local/bin
-ditto -x -k ~/Downloads/OndaraMenu-*-x86_64-arm64.zip ~/Applications
-xattr -dr com.apple.quarantine ~/Applications/OndaraMenu.app
-ln -sf ~/Applications/OndaraMenu.app/Contents/MacOS/OndaraMenu ~/.local/bin/ondara-menu
-open ~/Applications/OndaraMenu.app
-```
-
-The `xattr` line is needed because the app is signed for your own use, not
-notarized by Apple. Without it, macOS says the app "cannot be verified" and
-won't open it; you can also allow it once under System Settings › Privacy &
-Security › Open Anyway. Add `~/.local/bin` to `PATH` in `~/.zshrc` to use
-the CLI there (`export PATH="$HOME/.local/bin:$PATH"`).
+Use the verified Ondara release from the [project quick start](../README.md#quick-start).
+Run its `ondara-menu/install.sh` on the destination Mac. You can pass
+`--zip PATH` if the matching launcher archive is stored separately.
 
 ### Option B: build it on that Mac
 
@@ -101,7 +90,7 @@ or later. On a 2018 Mac mini that means macOS 15 Sequoia.
 
 ```bash
 git clone --recurse-submodules git@github.com:tmac2k/ondara-macos.git
-cd ondara/ondara-menu
+cd ondara-macos/ondara-menu
 ./build.sh --open
 ```
 
@@ -163,7 +152,9 @@ Ranking puts exact names first, then prefixes, word starts (`code` →
 Visual Studio Code), initials (`vsc`), keywords and aliases (`vscode`,
 `reboot`), substrings, and fuzzy matches. What you run often and what you
 picked for the same query before move up, but never above a better kind of
-match. History stays in `~/Library/Application Support/ondara-menu/usage.json`.
+match. History stays in the owner-only `~/Library/Application Support/ondara-menu/usage.json`.
+Set `learn_search_queries = false` at the top level of `config.toml` to clear
+saved queries and stop saving new ones. Favorites and usage counts are kept.
 
 ## Configuration
 

@@ -82,12 +82,13 @@ public struct OmarchyThemeService: Sendable {
         defer { try? FileManager.default.removeItem(atPath: download) }
         try? FileManager.default.createDirectory(atPath: download, withIntermediateDirectories: true)
         let base = "\(endpoints.raw)/\(endpoints.officialOwner)/\(endpoints.officialRepo)/\(sha)/\(endpoints.officialThemesPath)/\(name)/"
-        guard let colors = try await http.get(base + "colors.toml") else {
+        guard let colors = try await fileHTTP(maxBytes: OmarchyPalette.maxBytes).get(base + "colors.toml") else {
             throw OmarchyInstallError("Omarchy \(pinned ?? "today") has no theme '\(name)' with a colors.toml")
         }
         try write(colors, download + "/colors.toml")
         for file in ["shell.toml", "light.mode", "preview.png", "btop.theme", "vscode.json"] {
-            if let data = try? await http.get(base + file) { try write(data, download + "/" + file) }
+            let limit = SafeThemeCopy.limits[file] ?? SafeThemeCopy.maxImageBytes
+            if let data = try? await fileHTTP(maxBytes: limit).get(base + file) { try write(data, download + "/" + file) }
         }
         // Its wallpapers, at pinned commits: the theme's own backgrounds/ (where
         // Omarchy kept them until November 2026, and where a pinned release
@@ -97,15 +98,16 @@ public struct OmarchyThemeService: Sendable {
         // update (or applying it) fetches it again.
         var complete = true, notes: [String] = []
         let api = "\(endpoints.githubAPI)/repos/\(endpoints.officialOwner)"
+        var budget = WallpaperBudget()
         do {
             var missed = try await fetchBackgrounds(
                 listing: "\(api)/\(endpoints.officialRepo)/contents/\(endpoints.officialThemesPath)/\(name)/backgrounds?ref=\(sha)",
-                from: base + "backgrounds/", into: download + "/backgrounds")
-            let stillsSHA = try await headRevision(of: endpoints.officialBackgroundsRepo)
+                from: base + "backgrounds/", into: download + "/backgrounds", budget: &budget)
+            let stillsSHA = try await headRevision(of: endpoints.officialBackgroundsRepo, deadline: budget.deadline)
             missed += try await fetchBackgrounds(
                 listing: "\(api)/\(endpoints.officialBackgroundsRepo)/contents/\(name)?ref=\(stillsSHA)",
                 from: "\(endpoints.raw)/\(endpoints.officialOwner)/\(endpoints.officialBackgroundsRepo)/\(stillsSHA)/\(name)/",
-                into: download + "/backgrounds")
+                into: download + "/backgrounds", budget: &budget)
             if missed > 0 { complete = false; notes.append("\(missed) wallpaper\(missed == 1 ? "" : "s") could not be downloaded; Update tries again") }
         } catch {
             complete = false
@@ -119,24 +121,53 @@ public struct OmarchyThemeService: Sendable {
     /// The commit an official repository's default branch is at. Asked of Git,
     /// which GitHub does not count against the API's 60 requests an hour; of
     /// the API only where Git is missing or fails.
-    private func headRevision(of repo: String) async throws(OmarchyInstallError) -> String {
+    private func headRevision(of repo: String, deadline: TimeInterval? = nil) async throws(OmarchyInstallError) -> String {
+        func remaining(_ maximum: TimeInterval) throws(OmarchyInstallError) -> TimeInterval {
+            guard let deadline else { return maximum }
+            let time = deadline - ProcessInfo.processInfo.systemUptime
+            guard time > 0 else { throw OmarchyInstallError("wallpaper download limit reached") }
+            return min(maximum, time)
+        }
         let location = OmarchyGitLocation(repository: "\(endpoints.github)/\(endpoints.officialOwner)/\(repo)", ref: nil, subpath: nil)
-        if let sha = try? OmarchyGit.remoteRevision(location), sha.count == 40, sha.allSatisfy(\.isHexDigit) { return sha }
+        let gitTimeout = try remaining(OmarchyGit.timeout)
+        if let sha = try? OmarchyGit.remoteRevision(location, timeout: gitTimeout), sha.count == 40, sha.allSatisfy(\.isHexDigit) { return sha }
         let head = "\(endpoints.githubAPI)/repos/\(endpoints.officialOwner)/\(repo)/commits/HEAD"
-        return try OmarchyCatalogFormat.commit(try await http.require(head, accept: "application/vnd.github+json"))
+        var transfer = http
+        transfer.maxSeconds = try remaining(http.maxSeconds)
+        return try OmarchyCatalogFormat.commit(try await transfer.require(head, accept: "application/vnd.github+json"))
     }
 
     /// Downloads the still images a GitHub folder listing names into `folder`,
     /// skipping names already there. A folder that does not exist has none.
     /// Returns how many could not be downloaded.
-    private func fetchBackgrounds(listing: String, from base: String, into folder: String) async throws(OmarchyInstallError) -> Int {
-        guard let data = try await http.get(listing, accept: "application/vnd.github+json") else { return 0 }
+    private struct WallpaperBudget {
+        var bytes = SafeThemeCopy.maxBackgroundBytes
+        var attempts = 2 * SafeThemeCopy.maxBackgrounds
+        let deadline = ProcessInfo.processInfo.systemUptime + 300
+
+        func httpLimits(_ http: OmarchyHTTP, maxBytes: Int) throws(OmarchyInstallError) -> OmarchyHTTP {
+            let timeLeft = deadline - ProcessInfo.processInfo.systemUptime
+            guard timeLeft > 0, maxBytes > 0, attempts > 0 else { throw OmarchyInstallError("wallpaper download limit reached") }
+            return OmarchyHTTP(maxBytes: min(http.maxBytes, maxBytes), maxSeconds: min(http.maxSeconds, timeLeft))
+        }
+    }
+
+    private func fetchBackgrounds(listing: String, from base: String, into folder: String,
+                                  budget: inout WallpaperBudget) async throws(OmarchyInstallError) -> Int {
+        let listingHTTP = try budget.httpLimits(http, maxBytes: 4 * 1024 * 1024)
+        guard let data = try await listingHTTP.get(listing, accept: "application/vnd.github+json") else { return 0 }
         let fm = FileManager.default
         var have = Set((try? fm.contentsOfDirectory(atPath: folder)) ?? [])
         var missed = 0
         for file in OmarchyCatalogFormat.backgroundFiles(data) where !have.contains(file) && have.count < SafeThemeCopy.maxBackgrounds {
+            let downloadHTTP = try budget.httpLimits(http, maxBytes: min(SafeThemeCopy.maxImageBytes, budget.bytes))
+            budget.attempts -= 1
             let encoded = file.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? file
-            guard let image = try? await http.get(base + encoded) else { missed += 1; continue }
+            guard let image = try? await downloadHTTP.get(base + encoded, accountForBody: { budget.bytes -= $0 }) else {
+                missed += 1
+                continue
+            }
+            guard SafeThemeCopy.isImage(image) else { missed += 1; continue }
             try? fm.createDirectory(atPath: folder, withIntermediateDirectories: true)
             try write(image, folder + "/" + file)
             have.insert(file)
@@ -258,5 +289,9 @@ public struct OmarchyThemeService: Sendable {
 
     private func write(_ data: Data, _ path: String) throws(OmarchyInstallError) {
         do { try data.write(to: URL(fileURLWithPath: path)) } catch { throw OmarchyInstallError("could not write \(path): \(error.localizedDescription)") }
+    }
+
+    private func fileHTTP(maxBytes: Int) -> OmarchyHTTP {
+        OmarchyHTTP(maxBytes: min(http.maxBytes, maxBytes), maxSeconds: min(http.maxSeconds, 30))
     }
 }

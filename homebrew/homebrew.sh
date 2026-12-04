@@ -48,18 +48,19 @@ hb_prefix_of() { dirname "$(dirname "$1")"; }
 
 hb_has_block() { [[ -f "$1" ]] && grep -qxF -- "$HOMEBREW_BEGIN" "$1"; }
 
-# The packages in Homebrew that someone asked for (formulae, not the ones
-# installed only as dependencies, and casks), short names, one per line.
+# All installed packages. Both inventories must succeed before removal.
 hb_packages() { # <brew>
-    { "$1" leaves --installed-on-request 2>/dev/null || "$1" leaves 2>/dev/null || true
-      "$1" list --cask -1 2>/dev/null || true; } | sed 's|.*/||; /^$/d' | sort -u
+    local formulae casks
+    formulae="$("$1" list --formula -1)" || return 1
+    casks="$("$1" list --cask -1)" || return 1
+    printf '%s\n' "$formulae" "$casks" | sed 's|.*/||; /^$/d' | sort -u
 }
 
 # The Homebrew names Ondara's other parts recorded installing, one per line,
 # short names (felixkratz/formulae/borders is borders).
 hb_ondara_packages() {
     local file
-    for file in "$STATE_DIR/apps-installed.txt" "$STATE_DIR/developer-installed.txt" "$STATE_DIR/omniwm-installed.txt" "$STATE_DIR/sketchybar-installed.txt"; do
+    for file in "$STATE_DIR/apps-installed.txt" "$STATE_DIR/developer-installed.txt" "$STATE_DIR/neovim-installed.txt" "$STATE_DIR/omniwm-installed.txt" "$STATE_DIR/sketchybar-installed.txt"; do
         [[ -f "$file" ]] && awk -F'|' '$1 == "formula" || $1 == "cask" { print $2 }' "$file"
     done
     [[ -f "$STATE_DIR/packages-installed.txt" ]] && cut -d'|' -f1 "$STATE_DIR/packages-installed.txt"
@@ -68,10 +69,10 @@ hb_ondara_packages() {
 }
 
 # The packages in Homebrew that are not Ondara's: yours, which keep Homebrew here.
-hb_other_packages() { # <brew>
+hb_other_packages() { # <inventory>
     local ondara
     ondara="$(hb_ondara_packages | sed 's|.*/||' | sort -u)"
-    hb_packages "$1" | while IFS= read -r name; do
+    while IFS= read -r name; do
         printf '%s\n' "$ondara" | grep -qxF -- "$name" || printf '%s\n' "$name"
-    done
+    done <<<"$1"
 }

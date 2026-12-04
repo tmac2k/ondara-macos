@@ -202,9 +202,9 @@ public enum OmarchyGit {
     }
 
     /// The commit the remote's branch (or HEAD) points at now.
-    public static func remoteRevision(_ location: OmarchyGitLocation) throws(OmarchyInstallError) -> String {
+    public static func remoteRevision(_ location: OmarchyGitLocation, timeout: TimeInterval = OmarchyGit.timeout) throws(OmarchyInstallError) -> String {
         let out = try run(safety + ["ls-remote", "--", location.repository, location.ref.map { "refs/heads/\($0)" } ?? "HEAD"]
-                          + (location.ref.map { ["refs/tags/\($0)"] } ?? []))
+                          + (location.ref.map { ["refs/tags/\($0)"] } ?? []), timeout: timeout)
         guard let sha = out.split(separator: "\n").first?.split(separator: "\t").first, sha.count >= 40 else {
             throw OmarchyInstallError("\(location.repository) has no \(location.ref ?? "HEAD")")
         }

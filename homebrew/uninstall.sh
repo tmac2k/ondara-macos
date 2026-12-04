@@ -35,6 +35,10 @@ prefix="$(hb_recorded prefix || true)"
 zprofile="$(hb_recorded zprofile || true)"
 brew=""
 [[ -n "$prefix" && -x "$prefix/bin/brew" ]] && brew="$prefix/bin/brew"
+if [[ -z "$prefix" || ( -z "$brew" && ( -e "$prefix" || -L "$prefix" ) ) ]]; then
+    echo "  !  Could not locate the recorded Homebrew executable. Left Homebrew and its install record in place." >&2
+    exit 1
+fi
 
 # Ondara's block out of ~/.zprofile, and the blank line before it; a file Ondara
 # made and nothing else is in goes.
@@ -69,10 +73,14 @@ need_sudo() {
 }
 
 if [[ -n "$brew" ]]; then
+    if ! left="$(hb_packages "$brew")"; then
+        echo "  !  Could not inventory Homebrew packages. Left Homebrew and its install record in place." >&2
+        exit 1
+    fi
+    others="$(hb_other_packages "$left")"
     # In a dry run Ondara's own packages are still there; the parts before this one remove them.
-    if ((DRY_RUN)); then left="$(hb_other_packages "$brew")"; else left="$(hb_packages "$brew")"; fi
+    if ((DRY_RUN)); then left="$others"; fi
     if [[ -n "$left" ]]; then
-        others="$(hb_other_packages "$brew")"
         list="$(printf '%s\n' "$left" | paste -sd, - | sed 's/,/, /g')"
         if [[ -z "$others" ]]; then
             # Only Ondara's are left: a part that was not selected, or one that could not remove them.
@@ -115,13 +123,6 @@ if [[ -n "$brew" ]]; then
     echo "  -  Homebrew in $prefix (Homebrew's own uninstaller)"
     if ((DRY_RUN == 0)); then
         NONINTERACTIVE=1 /bin/bash "$WORK/uninstall.sh" --force --path="$prefix" || failed=1
-    fi
-    # Its uninstaller leaves folders it did not make itself; /opt/homebrew is
-    # all Homebrew's, so it goes. /usr/local is shared with other software, so
-    # what is left there stays.
-    if [[ "$prefix" == /opt/homebrew && -d "$prefix" ]] && ((failed == 0)); then
-        echo "  -  $prefix (what Homebrew's uninstaller left)"
-        run sudo rm -rf -- /opt/homebrew
     fi
     if ((DRY_RUN == 0)) && [[ -x "$prefix/bin/brew" ]]; then
         echo "  !  Homebrew is still in $prefix; see above" >&2

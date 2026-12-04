@@ -19,6 +19,7 @@ enum DefaultFiles {
     # favorites = ["app:com.apple.Safari"]
     # hidden = ["sys:screensaver"] # item ids to leave out
     # debug_log = false
+    # learn_search_queries = true   # false clears saved queries and stops storing them
 
     # [search]
     # max_results = 40

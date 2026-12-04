@@ -80,7 +80,8 @@ for c in rg fd tree-sitter lazygit; do command -v "$c" >/dev/null || missing=$((
 check "  installs the missing formulae" bash -c "grep -c '^brew install' '$W/brew.log' | grep -qx $missing"
 check "  records them" bash -c "grep -q '^formula|tree-sitter-cli$' '$(record_file)' && grep -q '^formula|lazygit$' '$(record_file)'"
 check "  records the folders it made" has "$(record_file)" "dir|$CFG"
-check "  downloads the plugins headless" has "$W/nvim.log" "--headless +Lazy! sync +qa"
+check "  ships the pinned plugin list" [ -f "$CFG/ondara-lock.json" ]
+check "  restores pinned plugins headless" has "$W/nvim.log" "--headless +Lazy! restore +qa"
 check "  reminds about Java (no JDK)" has "$WORK/out" "Java 25"
 check "  no AI file" [ ! -e "$CFG/ondara-ai.lua" ]
 

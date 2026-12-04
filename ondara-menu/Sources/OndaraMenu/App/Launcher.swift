@@ -22,6 +22,7 @@ final class Launcher: NSObject, NSTextFieldDelegate {
     private(set) var activeState = ActiveThemeState()
     /// The optional theme provider (Omarchy), when built in and turned on.
     private(set) var external: ExternalThemeProvider?
+    private var inactiveExternal: ExternalThemeProvider?
     /// Bumped on every theme change, so a slow install never overrides a later choice.
     private(set) var themeGeneration = 0
     /// A theme shown while a theme row is selected; `theme` stays the committed one.
@@ -145,6 +146,10 @@ final class Launcher: NSObject, NSTextFieldDelegate {
         let config = store.config
         keymap = KeyMap(config.keys)
         model.config = config
+        if !config.learnSearchQueries && !model.usage.picks.isEmpty {
+            model.usage.picks.removeAll()
+            flushUsage()
+        }
         resolveActiveTheme()
         restyle()
     }
@@ -186,8 +191,21 @@ final class Launcher: NSObject, NSTextFieldDelegate {
     private func configureExternalProvider() {
         let wanted = store.config.omarchyEnabled && ThemeProviders.builtIn
         if wanted, external != nil { return }
-        if !wanted { external = nil; return }
-        guard let provider = ThemeProviders.make(config: store.config) else { return }
+        if !wanted {
+            // Finish pending work in the same queue if the integration is
+            // re-enabled before a download or update returns.
+            if let provider = external {
+                provider.onChange = nil
+                provider.notify = nil
+                provider.activate = nil
+                inactiveExternal = provider
+                external = nil
+                themeGeneration += 1
+            }
+            return
+        }
+        guard let provider = inactiveExternal ?? ThemeProviders.make(config: store.config) else { return }
+        inactiveExternal = nil
         provider.onChange = { [weak self] in self?.externalChanged() }
         provider.notify = { [weak self] message, isError in self?.show(message: message, error: isError) }
         provider.activate = { [weak self] id in self?.setExternalTheme(id) }
@@ -688,7 +706,7 @@ final class Launcher: NSObject, NSTextFieldDelegate {
 
     func run(itemID: String, action: Action, secondary: Int?) {
         guard let item = model.catalog.item(itemID) else { return }
-        model.usage.recordRun(itemID, query: model.state.query)
+        model.usage.recordRun(itemID, query: store.config.learnSearchQueries ? model.state.query : "")
         saveUsageSoon()
         let keepOpen = item.keepOpen && secondary == nil
         let screen = panel.screen
@@ -941,20 +959,20 @@ final class Launcher: NSObject, NSTextFieldDelegate {
     // MARK: Usage
 
     private func loadUsage() {
-        guard let data = FileManager.default.contents(atPath: Paths.usageFile),
+        let fd = open(Paths.usageFile, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { return }
+        let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_uid == geteuid(),
+              fchmod(fd, 0o600) == 0, let data = try? file.readToEnd(),
               let usage = try? JSONDecoder().decode(Usage.self, from: data) else { return }
         model.usage = usage
     }
 
     func saveUsageSoon() {
         usageSaveWork?.cancel()
-        let usage = model.usage
-        let work = DispatchWorkItem {
-            DispatchQueue.global(qos: .utility).async {
-                guard let data = try? JSONEncoder().encode(usage) else { return }
-                try? FileManager.default.createDirectory(atPath: Paths.stateDirectory, withIntermediateDirectories: true)
-                try? data.write(to: URL(fileURLWithPath: Paths.usageFile), options: .atomic)
-            }
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated { self?.flushUsage() }
         }
         usageSaveWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: work)
@@ -962,7 +980,12 @@ final class Launcher: NSObject, NSTextFieldDelegate {
 
     func flushUsage() {
         usageSaveWork?.cancel()
-        if let data = try? JSONEncoder().encode(model.usage) { try? data.write(to: URL(fileURLWithPath: Paths.usageFile), options: .atomic) }
+        usageSaveWork = nil
+        do {
+            try AtomicFile.write(JSONEncoder().encode(model.usage), to: Paths.usageFile, ownerOnly: true)
+        } catch {
+            Log.error("could not save usage history: \(error.localizedDescription)")
+        }
     }
 
     // MARK: Measurements

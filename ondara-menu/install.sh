@@ -31,7 +31,9 @@ WORK=""
 RELEASE_VERSION="0.1.0"
 RELEASE_ZIP="$ROOT/release/OndaraMenu-$RELEASE_VERSION-x86_64-arm64.zip"
 RELEASE_SHA256="10adcc980c83b7105402e615b84de13c63420cd3f89796b08176dcafbe0d71d9"
+RELEASE_TEAM_ID=""
 ZIP_PATH="$RELEASE_ZIP"
+CHECK_RELEASE=0
 
 # The default theme's font, pinned to a Nerd Fonts release and checked against its SHA-256.
 FONT_VERSION="3.5.1"
@@ -47,6 +49,7 @@ STATE_DIR="${ONDARA_MENU_STATE_DIR:-$HOME/Library/Application Support/ondara-men
 FONT_MANIFEST="$STATE_DIR/installed-fonts.txt"
 
 source "$ROOT/lib/tui.sh"
+source "$ROOT/lib/release.sh"
 
 # Installed when both variants are, in your Fonts folder or the system one.
 font_installed() {
@@ -74,6 +77,7 @@ Usage: ./install.sh [--yes] [--only LIST] [--zip PATH]
   --only LIST   Skip the checklist and review; install just these items,
                 comma-separated: app, font, start.
   --zip PATH    Install from another zip instead of the one in release/.
+  --check-release  Verify the app archive and its publisher without installing.
   --help        Show this help.
 
 Without --yes, a checklist opens. Space toggles an item, Enter reviews the
@@ -87,8 +91,10 @@ preflight() {
     macos="$(sw_vers -productVersion)"
     ((${macos%%.*} >= 14)) || die "macOS 14 or later is required (this Mac runs $macos)."
     ((EUID != 0)) || die "run this as your own user, not with sudo."
-    [[ -f "$ZIP_PATH" ]] || die "no app zip at $(short_path "$ZIP_PATH"). Is this a complete clone of the repo?"
-    [[ "$ZIP_PATH" != "$RELEASE_ZIP" ]] || check_fresh
+    if ((ITEM_ON[I_INSTALL] || CHECK_RELEASE)); then
+        [[ -f "$ZIP_PATH" ]] || die "no app zip at $(short_path "$ZIP_PATH"). Is this a complete clone of the repo?"
+        [[ "$ZIP_PATH" != "$RELEASE_ZIP" ]] || check_fresh
+    fi
 }
 
 # Refuses a release/ build that is older than the source it ships, so a fix that was
@@ -100,7 +106,7 @@ check_fresh() {
     [[ -z "$(git -C "$ROOT" status --porcelain -- release)" ]] || return 0
     built="$(git -C "$ROOT" log -1 --format=%H -- release)"
     [[ -n "$built" ]] || return 0
-    newer="$(git -C "$ROOT" rev-list --count "$built..HEAD" -- Sources Package.swift Info.plist.in)"
+    newer="$(git -C "$ROOT" rev-list --count "$built..HEAD" -- Sources Package.swift Info.plist.in Release.entitlements)"
     ((newer == 0)) || die "the app in release/ is older than the source ($newer newer commit(s)). Rebuild it with ./build.sh --universal --package, then run this again."
 }
 
@@ -145,16 +151,23 @@ check_zip() {
     fi
 }
 
-# Unpacks the app into a scratch folder, checks its signature, then swaps it in.
-install_app() {
-    local unpacked="$WORK/unpacked"
-    mkdir -p "$unpacked" "$PREFIX" || return 1
+# Verify the exact unpacked bundle passed to install_app.
+unpack_app() {
+    local unpacked="$WORK/unpacked" bundled="$WORK/unpacked/$APP_NAME.app" quarantine
+    mkdir -p "$unpacked" || return 1
     ditto -x -k "$WORK/app.zip" "$unpacked" || return 1
-    codesign --verify --strict "$unpacked/$APP_NAME.app" || return 1
-    # A zip that was downloaded in a browser carries a quarantine flag; a fresh install should not.
-    xattr -dr com.apple.quarantine "$unpacked/$APP_NAME.app" 2>/dev/null || true
+    verify_release_app "$bundled" "$RELEASE_TEAM_ID" || return 1
+    if ! /usr/bin/xattr -p com.apple.quarantine "$bundled" >/dev/null 2>&1 &&
+       quarantine="$(/usr/bin/xattr -p com.apple.quarantine "$WORK/app.zip" 2>/dev/null)"; then
+        /usr/bin/xattr -w com.apple.quarantine "$quarantine" "$bundled" || return 1
+    fi
+}
+
+install_app() {
+    unpack_app || return 1
+    mkdir -p "$PREFIX" || return 1
     rm -rf -- "$APP" || return 1
-    mv "$unpacked/$APP_NAME.app" "$APP"
+    mv "$WORK/unpacked/$APP_NAME.app" "$APP"
 }
 
 link_command() {
@@ -223,6 +236,7 @@ while (($#)); do
         --yes|-y) ASSUME_YES=1 ;;
         --only) shift; [[ $# -gt 0 ]] || die "--only needs a list"; select_only "$1"; ASSUME_YES=1 ;;
         --zip) shift; [[ $# -gt 0 ]] || die "--zip needs a path"; ZIP_PATH="$1" ;;
+        --check-release) CHECK_RELEASE=1 ;;
         -h|--help) usage; exit 0 ;;
         *) die "unknown option: $1 (try --help)" ;;
     esac
@@ -230,6 +244,12 @@ while (($#)); do
 done
 
 preflight
+
+if ((CHECK_RELEASE)); then
+    WORK="$(mktemp -d "${TMPDIR:-/tmp}/ondara-menu-install.XXXXXX")"
+    check_zip && unpack_app
+    exit $?
+fi
 
 if ((ASSUME_YES == 0)); then
     [[ -t 0 ]] || die "run this in a terminal, or pass --yes."

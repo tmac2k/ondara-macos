@@ -1,5 +1,7 @@
 import Foundation
+import ImageIO
 import OndaraMenuCore
+import UniformTypeIdentifiers
 
 /// Where an installed Omarchy theme came from.
 public struct OmarchySource: Sendable, Equatable, Codable {
@@ -47,7 +49,7 @@ public enum OmarchyCompatibility: String, Sendable, Codable {
     case stale
 }
 
-/// `metadata/<slug>.json`: everything Ondara knows about one installed theme,
+/// `themes/<slug>/.ondara-record.json`: everything Ondara knows about one installed theme,
 /// including the last appearance that validated. Applying a theme reads only this.
 public struct OmarchyThemeRecord: Sendable, Equatable, Codable {
     public var provider = "omarchy"
@@ -83,7 +85,7 @@ public struct OmarchyInstallError: Error, Sendable, Equatable, CustomStringConve
 /// Omarchy's own storage, physically apart from Ondara's themes:
 ///
 ///     <root>/themes/<slug>/        the files Ondara kept (an allowlist)
-///     <root>/metadata/<slug>.json  OmarchyThemeRecord
+///     <root>/metadata/<slug>.json  records written by older releases
 ///     <root>/catalog-cache.json    the last official and community listings
 ///     <root>/staging/              imports in progress; never read as themes
 ///
@@ -101,6 +103,7 @@ public struct OmarchyLibrary: Sendable {
     /// 4: official themes' wallpapers come from omarchy-themes-backgrounds,
     /// where Omarchy moved them; installs made in between have none.
     public static let filesVersion = 4
+    static let maxLibraryBytes: Int64 = 2 * 1024 * 1024 * 1024
 
     public var themesDirectory: String { root + "/themes" }
     public var metadataDirectory: String { root + "/metadata" }
@@ -108,7 +111,12 @@ public struct OmarchyLibrary: Sendable {
     public var catalogCacheFile: String { root + "/catalog-cache.json" }
 
     public func themeDirectory(_ slug: String) -> String { themesDirectory + "/" + slug }
-    func metadataFile(_ slug: String) -> String { metadataDirectory + "/" + slug + ".json" }
+    static let recordName = ".ondara-record.json"
+    private func legacyRecordFile(_ slug: String) -> String { metadataDirectory + "/" + slug + ".json" }
+    private func recordFile(_ slug: String) -> String {
+        let path = themeDirectory(slug) + "/" + Self.recordName
+        return FileManager.default.fileExists(atPath: path) ? path : legacyRecordFile(slug)
+    }
 
     /// A file-system-safe folder name for an id: readable, plus a hash so ids
     /// that sanitize alike still get their own folders.
@@ -127,24 +135,34 @@ public struct OmarchyLibrary: Sendable {
     /// Every readable record, by name. Unreadable metadata is reported, not fatal.
     public func records() -> (records: [OmarchyThemeRecord], problems: [String]) {
         let fm = FileManager.default
-        let names = (try? fm.contentsOfDirectory(atPath: metadataDirectory)) ?? []
+        let installed = (try? fm.contentsOfDirectory(atPath: themesDirectory)) ?? []
+        let legacy = ((try? fm.contentsOfDirectory(atPath: metadataDirectory)) ?? [])
+            .filter { $0.hasSuffix(".json") }.map { String($0.dropLast(5)) }
         var out: [OmarchyThemeRecord] = []
         var problems: [String] = []
-        for file in names.sorted() where file.hasSuffix(".json") && !file.hasPrefix(".") {
-            let path = metadataDirectory + "/" + file
+        for slug in Set(installed + legacy).sorted() where !slug.hasPrefix(".") {
+            let path = recordFile(slug)
             guard let data = fm.contents(atPath: path) else { continue }
             do {
-                out.append(try Self.decoder.decode(OmarchyThemeRecord.self, from: data))
+                let record = try Self.decoder.decode(OmarchyThemeRecord.self, from: data)
+                guard slug == Self.slug(for: record.id), slug == record.slug else {
+                    problems.append("\(slug): theme metadata has a mismatched identity")
+                    continue
+                }
+                out.append(record)
             } catch {
-                problems.append("\(file): unreadable metadata (\(error.localizedDescription))")
+                problems.append("\(slug): unreadable metadata (\(error.localizedDescription))")
             }
         }
         return (out.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }, problems)
     }
 
     public func record(id: String) -> OmarchyThemeRecord? {
-        guard let data = FileManager.default.contents(atPath: metadataFile(Self.slug(for: id))) else { return nil }
-        return try? Self.decoder.decode(OmarchyThemeRecord.self, from: data)
+        let slug = Self.slug(for: id)
+        guard let data = FileManager.default.contents(atPath: recordFile(slug)),
+              let record = try? Self.decoder.decode(OmarchyThemeRecord.self, from: data),
+              record.id == id, record.slug == slug else { return nil }
+        return record
     }
 
     // MARK: Installing
@@ -183,33 +201,57 @@ public struct OmarchyLibrary: Sendable {
 
         let previous = record(id: id)
         let target = themeDirectory(slug)
-        let old = stagingDirectory + "/old-" + UUID().uuidString
-        do {
-            try fm.createDirectory(atPath: themesDirectory, withIntermediateDirectories: true)
-            try fm.createDirectory(atPath: metadataDirectory, withIntermediateDirectories: true)
-            if fm.fileExists(atPath: target) { try fm.moveItem(atPath: target, toPath: old) }
-            try fm.moveItem(atPath: stage, toPath: target)
-        } catch {
-            if fm.fileExists(atPath: old), !fm.fileExists(atPath: target) { try? fm.moveItem(atPath: old, toPath: target) }
-            throw OmarchyInstallError("could not move \(name) into place: \(error.localizedDescription)")
-        }
-        try? fm.removeItem(atPath: old)
-
-        let preview = ((try? fm.contentsOfDirectory(atPath: target)) ?? []).first { $0.hasPrefix("preview.") }
-            ?? ((try? fm.contentsOfDirectory(atPath: target + "/backgrounds")) ?? []).sorted().first.map { "backgrounds/" + $0 }
+        let preview = ((try? fm.contentsOfDirectory(atPath: stage)) ?? []).first { $0.hasPrefix("preview.") }
+            ?? ((try? fm.contentsOfDirectory(atPath: stage + "/backgrounds")) ?? []).sorted().first.map { "backgrounds/" + $0 }
         let record = OmarchyThemeRecord(
             id: id, slug: slug, name: name, author: author ?? previous?.author, summary: summary ?? previous?.summary,
             source: source, sourceRevision: revision, adapterVersion: OmarchyAdapter.version, lastValidated: now,
             compatibilityStatus: .compatible, lastError: nil, installedAt: previous?.installedAt ?? now, updatedAt: now,
             appearance: appearance, warnings: warnings, preview: preview, files: complete ? Self.filesVersion : 1)
-        do { try save(record) } catch {
-            throw OmarchyInstallError("could not save \(name)'s metadata: \(error.localizedDescription)")
+        do {
+            // Keep the public path stable for wallpaper links. The staged
+            // record and its files become visible in one filesystem operation.
+            try AtomicFile.write(Self.encoder.encode(record), to: stage + "/" + Self.recordName)
+            try fm.createDirectory(atPath: themesDirectory, withIntermediateDirectories: true)
+            let retained = try Self.fileBytes(in: themesDirectory, excluding: [target])
+            let incoming = try Self.fileBytes(in: stage)
+            guard retained + incoming <= Self.maxLibraryBytes else {
+                throw OmarchyInstallError("the theme library limit is 2 GiB. Remove an installed theme before importing another.")
+            }
+            if fm.fileExists(atPath: target) {
+                guard renameatx_np(AT_FDCWD, stage, AT_FDCWD, target, UInt32(RENAME_SWAP)) == 0 else {
+                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                }
+            } else {
+                try fm.moveItem(atPath: stage, toPath: target)
+            }
+        } catch {
+            throw OmarchyInstallError("could not commit \(name): \(error.localizedDescription)")
         }
+        try? fm.removeItem(atPath: legacyRecordFile(slug))
         return record
     }
 
+    private static func fileBytes(in path: String, excluding excluded: Set<String> = []) throws -> Int64 {
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey]
+        var failure: Error?
+        guard let files = FileManager.default.enumerator(at: URL(fileURLWithPath: path), includingPropertiesForKeys: Array(keys),
+                                                          errorHandler: { _, error in failure = error; return false }) else {
+            throw POSIXError(.EIO)
+        }
+        var total: Int64 = 0
+        for case let file as URL in files {
+            if excluded.contains(file.path) { files.skipDescendants(); continue }
+            let values = try file.resourceValues(forKeys: keys)
+            if values.isRegularFile == true { total += Int64(values.fileSize ?? 0) }
+            if total > maxLibraryBytes { break }
+        }
+        if let failure { throw failure }
+        return total
+    }
+
     public func save(_ record: OmarchyThemeRecord) throws {
-        try AtomicFile.write(try Self.encoder.encode(record), to: metadataFile(record.slug))
+        try AtomicFile.write(try Self.encoder.encode(record), to: recordFile(record.slug))
     }
 
     /// Records a failed update or check without touching the installed files
@@ -227,7 +269,7 @@ public struct OmarchyLibrary: Sendable {
         guard record(id: id) != nil || fm.fileExists(atPath: themeDirectory(slug)) else {
             throw OmarchyInstallError("no installed Omarchy theme '\(id)'")
         }
-        for path in [themeDirectory(slug), metadataFile(slug)] where path.hasPrefix(root + "/") {
+        for path in [legacyRecordFile(slug), themeDirectory(slug)] where path.hasPrefix(root + "/") {
             do { if fm.fileExists(atPath: path) { try fm.removeItem(atPath: path) } } catch {
                 throw OmarchyInstallError("could not remove \(path): \(error.localizedDescription)")
             }
@@ -405,12 +447,19 @@ public enum SafeThemeCopy {
         return ["png", "jpg", "jpeg", "webp"].contains(ext) ? ext : nil
     }
 
-    /// PNG, JPEG, or WebP by their first bytes, whatever the file is called.
+    /// Inspect container metadata without decoding pixels. Wallpapers are
+    /// static and have a bounded pixel count even when highly compressed.
     public static func isImage(_ data: Data) -> Bool {
-        let b = [UInt8](data.prefix(12))
-        if b.starts(with: [0x89, 0x50, 0x4E, 0x47]) { return true }
-        if b.starts(with: [0xFF, 0xD8, 0xFF]) { return true }
-        if b.count >= 12, b.starts(with: Array("RIFF".utf8)), Array(b[8..<12]) == Array("WEBP".utf8) { return true }
-        return false
+        guard data.count <= maxImageBytes,
+              let image = CGImageSourceCreateWithData(data as CFData, nil),
+              let type = CGImageSourceGetType(image) as String?,
+              [UTType.png.identifier, UTType.jpeg.identifier, UTType.webP.identifier].contains(type),
+              CGImageSourceGetCount(image) == 1,
+              CGImageSourceGetStatus(image) == .statusComplete,
+              let info = CGImageSourceCopyPropertiesAtIndex(image, 0, nil) as? [String: Any],
+              let width = info[kCGImagePropertyPixelWidth as String] as? Int,
+              let height = info[kCGImagePropertyPixelHeight as String] as? Int,
+              (1...8192).contains(width), (1...8192).contains(height) else { return false }
+        return width * height <= 40_000_000
     }
 }

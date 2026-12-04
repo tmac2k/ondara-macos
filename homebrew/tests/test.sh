@@ -41,8 +41,15 @@ cat >'$PREFIX/bin/brew' <<'EOB'
 #!/bin/bash
 case "\$1" in
     --version) echo "Homebrew 9.9.9" ;;
-    leaves) cat "\$(dirname "\$0")/../formulae" 2>/dev/null ;;
-    list) cat "\$(dirname "\$0")/../casks" 2>/dev/null ;;
+    list)
+        [[ "\${FAIL_INVENTORY:-}" != "\$2" ]] || exit 1
+        case "\$2" in
+            --formula) file=formulae ;;
+            --cask) file=casks ;;
+            *) exit 2 ;;
+        esac
+        path="\$(dirname "\$0")/../\$file"
+        if [[ -f "\$path" ]]; then cat "\$path"; fi ;;
 esac
 exit 0
 EOB
@@ -115,17 +122,31 @@ check "the record stays for that run" test -s "$RECORD"
 
 echo "Uninstalling: nothing left in it"
 rm -f "$PREFIX/casks" "$W/state/apps-installed.txt"
+touch "$PREFIX/unmanaged-file"
 echo "# mine" >>"$HOME/.zprofile"
 "$HB/uninstall.sh" >"$W/out" 2>&1; status=$?
 check "it succeeds" test "$status" -eq 0
 check "it ran Homebrew's uninstaller for that prefix" has "$W/log" "uninstall --force --path=$PREFIX"
 check "brew is gone" test ! -e "$PREFIX/bin/brew"
+check "files left by the upstream uninstaller stay" test -f "$PREFIX/unmanaged-file"
 check "the Command Line Tools it added are gone" test ! -e "$W/clt"
 check "the PATH block is gone" lacks "$HOME/.zprofile" "brew shellenv"
 check "your line in ~/.zprofile stays" has "$HOME/.zprofile" "# mine"
 check "the record is gone" test ! -e "$RECORD"
 "$HB/uninstall.sh" >"$W/out" 2>&1
 check "uninstalling again finds nothing" has "$W/out" "no homebrew installed"
+
+echo "A failed package inventory keeps Homebrew"
+setup inventory-failure
+"$HB/install.sh" >/dev/null 2>&1
+for kind in --formula --cask; do
+    : >"$W/log"
+    FAIL_INVENTORY="$kind" "$HB/uninstall.sh" >"$W/out" 2>&1; status=$?
+    check "$kind failure stops the uninstall" test "$status" -ne 0
+    check "it reports why" has "$W/out" "Could not inventory Homebrew packages"
+    check "it does not run sudo or the upstream uninstaller" test ! -s "$W/log"
+    check "the record stays for a retry" test -s "$RECORD"
+done
 
 echo "Uninstalling: ~/.zprofile only had Ondara's block"
 setup zprofile

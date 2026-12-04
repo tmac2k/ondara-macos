@@ -2,7 +2,7 @@
 # Undoes developer/install.sh: turns Ondara's Starship prompt off again (when
 # install.sh turned it on) and VS Code's Ondara colors (its color theme from
 # before comes back), then uninstalls the tools install.sh installed
-# with Homebrew (or Starship's own installer). Tools that were on this Mac
+# with Homebrew or a verified release. Tools that were on this Mac
 # before are left alone, and so is each tool's own data (npm packages,
 # Rancher Desktop's VM and images), as with a plain `brew uninstall`.
 #
@@ -90,9 +90,9 @@ while IFS='|' read -r kind name; do
             [[ "$name" != temurin@25 ]] || ((DRY_RUN)) || echo "     (needs your Mac password, if not given already: the JDK is in /Library/Java/JavaVirtualMachines, a system folder only an administrator can change)"
             run "$brew" uninstall "--$kind" "$name" || { echo "  !  brew uninstall --$kind $name failed" >&2; failed=1; }
             ;;
-        script)
+        binary|script)
             [[ -f "$name" ]] || continue
-            echo "  -  $(short_path "$name") (Starship, from its installer)"
+            echo "  -  $(short_path "$name") (Starship, installed without Homebrew)"
             run rm -f -- "$name"
             ;;
     esac

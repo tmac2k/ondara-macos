@@ -149,8 +149,8 @@ name wins when both are set. Colors may be `#rgb`, `#rrggbb`, `#rrggbbaa`,
 ```text
 ~/Library/Application Support/ondara-menu/
 ├── integrations/omarchy/
-│   ├── themes/<name>-<hash>/    colors.toml, shell.toml, light.mode, btop.theme, preview.*, backgrounds/
-│   ├── metadata/<name>-<hash>.json
+│   ├── themes/<name>-<hash>/    .ondara-record.json, colors.toml, shell.toml, light.mode, btop.theme, preview.*, backgrounds/
+│   ├── metadata/<name>-<hash>.json  records from older builds, migrated when the theme is replaced
 │   ├── catalog-cache.json       the last official and community listings
 │   └── staging/                 imports in progress
 └── settings/active-theme.json   which provider and theme style the launcher
@@ -183,8 +183,9 @@ Themes from Git, catalogs, and folders are untrusted data.
 
 - Only an allowlist is copied: `colors.toml` (64 KB), `shell.toml` (256 KB),
   `light.mode`, `btop.theme` (64 KB, colors only), `preview.*`, and the still
-  images in `backgrounds/` (PNG, JPEG, or WebP by content, 25 MB each, 40 and
-  300 MB at most; videos such as `backgrounds/intros/` are skipped). Scripts,
+  images in `backgrounds/` (still PNG, JPEG, or WebP by content, 25 MiB each,
+  40 files and 300 MiB per theme, 8192 pixels per edge and 40 megapixels per image).
+  The installed library is limited to 2 GiB. Scripts,
   Lua, terminal configs, `vscode.json`, and everything else stay behind and
   never run. The theme manager applies the folder with the same rules it has
   for themes from git, so a file Ondara kept can still only be color data.
@@ -199,11 +200,11 @@ Themes from Git, catalogs, and folders are untrusted data.
   fetch. Git commands have a two-minute timeout and bounded output. The
   importer also caps the count and total bytes of wallpaper blobs it reads.
   URLs with credentials, queries, or other transports are refused.
-- A download has a size limit and five minutes in all, however steadily the
-  server keeps sending.
-- Every install is staged in `staging/`, validated, and only then swapped in
-  with two renames. A failed install or update leaves the installed version,
-  its files, and its appearance as they were; staging is cleaned up.
+- Official wallpaper downloads share the per-theme byte limit and a
+  five-minute request budget. Ordinary file downloads have individual limits.
+- Every install stages and validates the files and their metadata, then commits
+  the directory in one filesystem operation. CLI and menu changes use the same
+  queue. A failed install or update leaves the previous files and appearance in place.
 - Network and Git work runs off the main thread and never happens at startup,
   when the launcher opens, or when a theme is applied.
 
