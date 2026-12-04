@@ -39,8 +39,8 @@ press Cmd+Shift+, instead.
 
 | Key | Opens |
 | --- | --- |
-| Cmd+Return | a new Ghostty window (Ghostty starts if it isn't running) |
-| Cmd+Shift+Return | a new window of the default web browser |
+| Option+Return | a new Ghostty window (Ghostty starts if it isn't running) |
+| Option+Shift+Return | a new window of the default web browser |
 
 They run `ondara-menu/new-window`, which asks Ghostty for a window through its
 AppleScript `new window` (Ghostty 1.3 or later). For the browser it looks up
@@ -52,8 +52,8 @@ to let Ondara Menu control Ghostty, and Safari when it is the default.
 The two commands are `hidden`, so they don't show up as rows in the launcher;
 Keybinds lists the shortcuts.
 
-These shortcuts take Cmd+Return from every app while Ondara Menu runs, so an
-app's own Cmd+Return (send in Mail, Slack, or a chat box) no longer reaches it.
+OmniWM uses Option+Return by default to fill the free space. If you use both
+apps, move that shortcut in OmniWM's Settings › Hotkeys to free Option+Return.
 To change or drop one, edit its `hotkey` in
 `~/.config/ondara-menu/commands/new-window.toml`; Ondara Menu applies it on save.
 

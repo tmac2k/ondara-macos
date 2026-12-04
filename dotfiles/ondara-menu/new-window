@@ -1,6 +1,6 @@
 #!/bin/bash
 # Opens a new window of a terminal or the default browser. Ondara Menu runs it
-# from the Cmd+Return and Cmd+Shift+Return shortcuts in new-window.toml.
+# from the Option+Return and Option+Shift+Return shortcuts in new-window.toml.
 #
 #   new-window terminal   a new Ghostty window (Ghostty starts if it isn't running)
 #   new-window browser    a new window of the default web browser
