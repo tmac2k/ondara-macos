@@ -30,7 +30,7 @@ WORK=""
 # The bundled build. Update these together when a new version is built into release/.
 RELEASE_VERSION="0.1.0"
 RELEASE_ZIP="$ROOT/release/OndaraMenu-$RELEASE_VERSION-x86_64-arm64.zip"
-RELEASE_SHA256="10adcc980c83b7105402e615b84de13c63420cd3f89796b08176dcafbe0d71d9"
+RELEASE_SHA256="800fd3cf9313e96037ced7427acf8a446c5d4c26a9fd960d47a1a310f47e8b9e"
 RELEASE_TEAM_ID=""
 ZIP_PATH="$RELEASE_ZIP"
 CHECK_RELEASE=0
@@ -157,7 +157,9 @@ unpack_app() {
     mkdir -p "$unpacked" || return 1
     ditto -x -k "$WORK/app.zip" "$unpacked" || return 1
     verify_release_app "$bundled" "$RELEASE_TEAM_ID" || return 1
-    if ! /usr/bin/xattr -p com.apple.quarantine "$bundled" >/dev/null 2>&1 &&
+    # A notarized app keeps the zip's quarantine, so Gatekeeper checks it on first
+    # open. Gatekeeper would refuse an ad hoc one outright; its SHA-256 is its check.
+    if [[ -n "$RELEASE_TEAM_ID" ]] && ! /usr/bin/xattr -p com.apple.quarantine "$bundled" >/dev/null 2>&1 &&
        quarantine="$(/usr/bin/xattr -p com.apple.quarantine "$WORK/app.zip" 2>/dev/null)"; then
         /usr/bin/xattr -w com.apple.quarantine "$quarantine" "$bundled" || return 1
     fi

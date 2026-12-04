@@ -20,18 +20,74 @@
 #   --yes         ask nothing, and install Ondara Core
 #   --only LIST   ask nothing, and install these categories, comma-separated:
 #                 core, developer, gaming, other
-#   --logo WHICH  OmniWM's menu bar logo: omarchy (default on new installs),
-#                 apple, colorful-apple, rainbow-blinds, white-blinds,
-#                 black-apple, or black-blinds.
+#   --logo WHICH  OmniWM's menu bar logo: apple (macOS's own; the default)
+#                 or ondara (Ondara's logo)
 #   --version     print the Ondara version (from VERSION) and exit
+#
+# Without a checkout (ONDARA_REF picks a release such as 0.1.1; the default
+# is the latest, and there is no installing from a branch):
+#   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/tmac2k/ondara-macos/main/install.sh)"
+# It downloads that release's source archive from GitHub, unpacks it to
+# ~/.local/share/ondara/source, and runs this from there; that copy's
+# uninstall.sh removes everything again. The themes come from the release
+# pinned in themes.lock, checked against its SHA-256 (lib/themes.sh).
 #
 # Runs on the Bash 3.2 that ships with macOS.
 set -euo pipefail
 
-if [[ -z "${BASH_SOURCE[0]:-}" || ! -f "$(dirname "${BASH_SOURCE[0]}")/lib/tui.sh" ]]; then
-    printf 'Run ./install.sh from a verified Ondara release or a trusted checkout.\n' >&2
-    exit 1
-fi
+# Run from curl rather than a checkout: there is nothing next to this script,
+# so download a release and run the install.sh in it.
+# Everything happens in this function, called right after it, so a download
+# of this script cut off partway runs nothing.
+ondara_fetch_and_run() {
+    local repo="tmac2k/ondara-macos" ref="${ONDARA_REF:-}" latest url work dir short tty=/dev/stdin
+    dir="${ONDARA_SOURCE_DIR:-$HOME/.local/share/ondara/source}"; dir="${dir%/}"
+    fail() { [[ -z "${work:-}" ]] || rm -rf -- "$work"; printf '\n  ✗ %s\n\n' "$*" >&2; exit 1; }
+    [[ "$(uname -s)" == Darwin ]] || fail "Ondara is for macOS."
+    ((EUID != 0)) || fail "run this as your own user, not with sudo."
+    case "$dir" in /*) ;; *) fail "ONDARA_SOURCE_DIR must be an absolute path." ;; esac
+    case "$dir/" in "$HOME/"|//|*/./*|*/../*) fail "ONDARA_SOURCE_DIR cannot be $dir." ;; esac
+    [[ ! -e "$dir/.git" ]] || fail "$dir is a git checkout; run its ./install.sh instead."
+    if [[ -e "$dir" && ! -f "$dir/.ondara-source" ]]; then
+        fail "$dir is there but isn't a copy this installer made; move it away first."
+    fi
+    if [[ -z "$ref" ]]; then
+        # The latest release redirects to its tag; without one, to the releases page.
+        latest="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$repo/releases/latest" 2>/dev/null || true)"
+        case "$latest" in
+            */releases/tag/*) ref="${latest##*/releases/tag/}" ;;
+            *) fail "could not find an Ondara release to install (offline, or none published yet)." ;;
+        esac
+    fi
+    # Releases only: a version tag, never a branch.
+    [[ "$ref" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "ONDARA_REF must be a released version, such as 0.1.1 (got $ref)."
+    ref="v${ref#v}"
+    url="https://github.com/$repo/archive/refs/tags/$ref.tar.gz"
+    printf '\n  Downloading Ondara %s...\n' "${ref#v}"
+    mkdir -p "$(dirname "$dir")"
+    work="$(mktemp -d "$(dirname "$dir")/.ondara-download.XXXXXX")" || fail "could not make a folder next to $dir."
+    mkdir "$work/unpacked"
+    curl -q -fsSL --proto '=https' --proto-redir '=https' --retry 2 "$url" |
+        /usr/bin/tar -xzf - -C "$work/unpacked" --strip-components 1 ||
+        fail "could not download Ondara $ref from $url"
+    [[ -f "$work/unpacked/install.sh" && -f "$work/unpacked/lib/tui.sh" &&
+       "$(cat "$work/unpacked/VERSION" 2>/dev/null)" == "${ref#v}" ]] ||
+        fail "the download of Ondara $ref is not complete."
+    printf 'tmac2k/ondara-macos source v1\n' >"$work/unpacked/.ondara-source"
+    # Replaces the copy an earlier install left, so its uninstall.sh matches what is installed.
+    rm -rf -- "$dir.old"
+    [[ ! -e "$dir" ]] || mv "$dir" "$dir.old"
+    mv "$work/unpacked" "$dir"
+    rm -rf -- "$dir.old" "$work"; work=""
+    short="$dir"; [[ "$dir" != "$HOME"/* ]] || short="~${dir#"$HOME"}"
+    printf '  Ondara %s is in %s\n' "$(cat "$dir/VERSION")" "$short"
+    export ONDARA_INSTALL_CMD="/bin/bash -c \"\$(curl -fsSL https://raw.githubusercontent.com/$repo/main/install.sh)\""
+    export ONDARA_UNINSTALL_CMD="$short/uninstall.sh"
+    # Piped to bash, stdin is this script: the menus read the terminal instead.
+    if [[ ! -t 0 ]] && { : </dev/tty; } 2>/dev/null; then tty=/dev/tty; fi
+    exec /bin/bash "$dir/install.sh" ${1+"$@"} <"$tty"
+}
+if [[ -z "${BASH_SOURCE[0]:-}" || ! -f "$(dirname "${BASH_SOURCE[0]}")/lib/tui.sh" ]]; then ondara_fetch_and_run ${1+"$@"}; fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export ONDARA_INSTALL_CMD="${ONDARA_INSTALL_CMD:-./install.sh}" ONDARA_UNINSTALL_CMD="${ONDARA_UNINSTALL_CMD:-./uninstall.sh}"
@@ -76,7 +132,7 @@ while (($#)); do
             shift
             ;;
         --version|-v) echo "$ONDARA_VERSION"; exit 0 ;;
-        -h|--help) sed -n '2,28p' "$ROOT/install.sh" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,35p' "$ROOT/install.sh" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) die "unknown option: $1 (try --help)" ;;
     esac
     shift
@@ -97,7 +153,7 @@ ITEMS=(
     "Ondara Core|ondara-menu|font|JetBrainsMono Nerd Font|for the launcher and VS Code's terminal; 7 MB from GitHub"
     "Ondara Core|ondara-menu|start|Start Ondara Menu|opens it now; it starts at login by default"
     "Ondara Core|omniwm|omniwm|OmniWM|window manager: scrolling and tiling, its border in the theme's colors, its own menu bar"
-    "Ondara Core|omniwm|logo|Menu bar logo|choose the logo for OmniWM's Apple menu button"
+    "Ondara Core|omniwm|logo|Menu bar logo|Ondara's logo, or macOS's own, on OmniWM's Apple menu button"
     "Ondara Core|omniwm|volume|Volume icon only|OmniWM's menu bar shows the speaker icon without the percentage"
     "Ondara Core|apps|ghostty|Ghostty|terminal app, from Homebrew"
     "Ondara Core|dotfiles|ghostty|Ghostty config|~/.config/ghostty; a different file there is backed up"
@@ -378,9 +434,7 @@ apply_logo_choice() {
 
 draw_logo_choice() {
     local cursor="$1" n mark
-    local details=("Omarchy's glyph in the bar's text color" "the default Apple symbol" "the classic rainbow-striped Apple logo"
-        "rainbow Apple logo with shutter gaps" "white Apple logo with shutter gaps"
-        "solid black Apple logo for light bars" "black Apple logo with shutter gaps")
+    local details=("macOS's own, as OmniWM draws it (the default)" "a dot inside a ring, in the bar's text color")
     clear_screen; banner
     printf "  Which logo should OmniWM's menu bar show?\n\n"
     for ((n=0; n<${#OMNIWM_LOGO_OPTIONS[@]}; n++)); do
@@ -396,7 +450,8 @@ choose_logo() {
     local cursor preferred="$LOGO_CHOICE" count=${#OMNIWM_LOGO_OPTIONS[@]}
     if [[ -z "$preferred" ]]; then
         preferred="$(omniwm_logo_current)"
-        if [[ "$preferred" == apple ]] && ((ITEM_ON[LOGO_ITEM])); then preferred=omarchy; fi
+        # An older Ondara logo is no longer shipped.
+        [[ "$preferred" != retired ]] || preferred=apple
     fi
     cursor="$(omniwm_logo_option_index "$preferred")" || return 1
     while :; do
@@ -595,7 +650,7 @@ if ((ASSUME_YES)); then
     if logo_asked; then
         if [[ -z "$LOGO_CHOICE" ]]; then
             LOGO_CHOICE="$(omniwm_logo_current)"
-            [[ "$LOGO_CHOICE" != apple ]] || LOGO_CHOICE=omarchy
+            [[ "$LOGO_CHOICE" != retired ]] || LOGO_CHOICE=apple
         fi
         apply_logo_choice
     fi

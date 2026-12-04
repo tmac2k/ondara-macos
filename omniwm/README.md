@@ -10,8 +10,8 @@ installed yourself is left for you to upgrade (its own updater, or
 ```sh
 ./install.sh     # or: ./install.sh --dry-run
 ./install.sh --only omniwm   # OmniWM, Ondara Menu entries, and workspace keys
-./install.sh --only rainbow-blinds-logo  # switch the logo on an existing setup
-./install.sh --only white-blinds-logo
+./install.sh --only logo        # Ondara's logo in the menu bar
+./install.sh --only apple-logo  # back to the built-in Apple logo
 ./uninstall.sh
 ```
 
@@ -21,7 +21,7 @@ installed yourself is left for you to upgrade (its own updater, or
 | `ondara-omniwm` | `~/.local/bin`: start, stop, status, theme, restore-borders, menu. A command that runs and exits; nothing of Ondara's runs in the background |
 | Workspace keys | Ctrl+Option+Left / Right for previous / next workspace, in `~/.config/omniwm/settings.toml` |
 | Ondara Menu | Services › OmniWM: Start, Stop, Match Theme Colors, Edit Settings, and OmniWM's keys in Keybinds (`~/.config/ondara/menu/commands/omniwm.toml`) |
-| Menu bar logo | Ondara's custom logos use `~/.config/omniwm/shell/widgets/apple-menu` |
+| Menu bar logo | Only if you choose it: Ondara's logo, in `~/.config/omniwm/shell/widgets/apple-menu` |
 | Volume icon | In OmniWM's menu bar, the speaker icon without the percentage (`~/.config/omniwm/shell/widgets/volume`) |
 
 macOS asks once to allow OmniWM under Privacy & Security › Accessibility and
@@ -39,29 +39,24 @@ uninstaller remove it.
 
 ## Menu bar logo
 
-When you pick Ondara Core, the installer offers Omarchy, OmniWM's built-in
-Apple logo, solid Apple logos in rainbow and black, and Rainbow Blinds,
-White Blinds, or Black Blinds. New installs default to Omarchy. With `--yes`
-or `--only core`, use `--logo` with the value for your preferred design.
-Clicking any of the logos opens the Apple menu.
-
-The solid Apple and blinds designs use 31 × 36 pixel PNGs with
-transparent backgrounds and scale to 12–18 points tall. The five gaps in each
-blinds design are transparent, so the bar shows through. The black designs
-are intended for light bars. The Apple menu button appears when OmniWM's bar
-replaces the macOS menu bar.
+When you pick Ondara Core, the installer asks which logo OmniWM's menu bar
+shows: the built-in Apple logo (the default, which installs nothing) or
+Ondara's logo, a dot inside a ring like ondara-gnome's, in the bar's text
+color. With `--yes` or `--only core`, add `--logo ondara` for Ondara's.
+Clicking either logo opens the Apple menu. The button appears when OmniWM's
+bar replaces the macOS menu bar.
 
 From this directory, use `./install.sh --only KEY` to switch just the logo.
 
 | Logo | Top-level `--logo` value | OmniWM `--only` key |
 | --- | --- | --- |
-| Omarchy | `omarchy` | `logo` |
-| Built-in Apple | `apple` | `apple-logo` |
-| Colorful Apple | `colorful-apple` | `colorful-apple-logo` |
-| Rainbow Blinds | `rainbow-blinds` | `rainbow-blinds-logo` |
-| White Blinds | `white-blinds` | `white-blinds-logo` |
-| Black Apple | `black-apple` | `black-apple-logo` |
-| Black Blinds | `black-blinds` | `black-blinds-logo` |
+| Built-in Apple (default) | `apple` | `apple-logo` |
+| Ondara | `ondara` | `logo` |
+
+Older Ondara releases offered the Omarchy logo and Apple logo designs. Those
+are no longer shipped: the installer and uninstaller remove one that is still
+there, along with its images, and the built-in logo comes back unless you
+choose Ondara's.
 
 Uninstalling restores the built-in logo. Ondara uses the `-- Ondara:` marker
 on the widget's first line to identify widgets it can replace or remove.

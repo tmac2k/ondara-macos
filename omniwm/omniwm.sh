@@ -17,18 +17,22 @@ OMNIWM_SETTINGS="${XDG_CONFIG_HOME:-$HOME/.config}/omniwm/settings.toml"
 
 # Ondara's widgets for OmniWM's menu bar, each in the shell's top-level widgets
 # folder, where OmniWM uses it over its own widget of the same name: apple-menu
-# (a Ondara logo for the Apple menu) and volume (the speaker icon
+# (Ondara's logo for the Apple menu, when chosen) and volume (the speaker icon
 # without the percentage). A widget's first line marks it as Ondara's, so a
 # widget of yours by that name is never replaced or removed.
 OMNIWM_WIDGETS_SOURCE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/shell"
 OMNIWM_WIDGETS_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/omniwm/shell/widgets"
 OMNIWM_LOGO_SOURCE="$OMNIWM_WIDGETS_SOURCE/apple-menu/init.luau"
 OMNIWM_LOGO_WIDGET="$OMNIWM_WIDGETS_DIR/apple-menu/init.luau"
-OMNIWM_IMAGE_LOGO_SOURCE="$OMNIWM_WIDGETS_SOURCE/colorful-apple-menu"
-OMNIWM_IMAGE_LOGO_MODULE="ondara-image-button.luau"
-OMNIWM_LOGO_OPTIONS=(omarchy apple colorful-apple rainbow-blinds white-blinds black-apple black-blinds)
-OMNIWM_LOGO_KEYS=(logo apple-logo colorful-apple-logo rainbow-blinds-logo white-blinds-logo black-apple-logo black-blinds-logo)
-OMNIWM_LOGO_LABELS=("Omarchy logo" "Built-in Apple logo" "Colorful Apple logo" "Rainbow Blinds" "White Blinds" "Black Apple logo" "Black Blinds")
+# The menu bar logo: macOS's own Apple logo as OmniWM draws it (no widget, the
+# default), or Ondara's. The first is the default everywhere.
+OMNIWM_LOGO_OPTIONS=(apple ondara)
+OMNIWM_LOGO_KEYS=(apple-logo logo)
+OMNIWM_LOGO_LABELS=("Built-in Apple logo" "Ondara logo")
+# Files older Ondara logos (the Omarchy glyph and Apple logo images, no longer
+# shipped) left next to the apple-menu widget; any change to the logo removes them.
+OMNIWM_LOGO_RETIRED=(ondara-image-button.luau ondara-colorful-apple.png ondara-rainbow-blinds.png
+    ondara-white-blinds.png ondara-black-apple.png ondara-black-blinds.png)
 OMNIWM_VOLUME_WIDGET="$OMNIWM_WIDGETS_DIR/volume/init.luau"
 
 # One <key>|<value> line per fact: cask (Ondara installed OmniWM with Homebrew).
@@ -133,7 +137,7 @@ omniwm_widget_remove() {
     rmdir "$(dirname "$file")" 2>/dev/null || true
 }
 
-# Ondara's apple-menu widget. Older Ondara widgets used the Omarchy logo.
+# Ondara's apple-menu widget.
 omniwm_logo_option_index() {
     local i
     for ((i=0; i<${#OMNIWM_LOGO_OPTIONS[@]}; i++)); do
@@ -142,63 +146,43 @@ omniwm_logo_option_index() {
     return 1
 }
 omniwm_logo_ours() { omniwm_widget_ours apple-menu; }
+# The logo in place: apple (no widget of Ondara's), ondara, or retired (an
+# older Ondara logo that is no longer shipped, and goes on the next change).
 omniwm_logo_current() {
-    local mark i
-    if ! omniwm_logo_ours; then printf apple; return; fi
-    mark="$(head -n 1 "$OMNIWM_LOGO_WIDGET")"
-    for ((i=0; i<${#OMNIWM_LOGO_OPTIONS[@]}; i++)); do
-        if [[ "$mark" == "-- Ondara: ${OMNIWM_LOGO_LABELS[i]}" ]]; then
-            printf '%s' "${OMNIWM_LOGO_OPTIONS[i]}"
-            return 0
-        fi
-    done
-    printf omarchy
+    if ! omniwm_logo_ours; then printf apple
+    elif [[ "$(head -n 1 "$OMNIWM_LOGO_WIDGET")" == "-- Ondara: Ondara logo" ]]; then printf ondara
+    else printf retired; fi
 }
-omniwm_image_logo_init() {
-    omniwm_logo_option_index "$1" >/dev/null || return 1
-    case "$1" in
-        omarchy|apple) return 1 ;;
-        colorful-apple) printf '%s/init.luau' "$OMNIWM_IMAGE_LOGO_SOURCE" ;;
-        *) printf '%s/%s.luau' "$OMNIWM_IMAGE_LOGO_SOURCE" "$1" ;;
-    esac
+# Whether any file an older Ondara logo left is there.
+omniwm_logo_leftovers() {
+    local name
+    for name in "${OMNIWM_LOGO_RETIRED[@]}"; do [[ ! -e "${OMNIWM_LOGO_WIDGET%/*}/$name" ]] || return 0; done
+    return 1
 }
 omniwm_logo_up_to_date() {
-    local choice="${1:-omarchy}" dir="${OMNIWM_LOGO_WIDGET%/*}" init image
-    if [[ "$choice" == omarchy ]]; then
-        cmp -s "$OMNIWM_LOGO_SOURCE" "$OMNIWM_LOGO_WIDGET"
-        return
-    fi
-    init="$(omniwm_image_logo_init "$choice")" || return 1
-    image="ondara-$choice.png"
-    cmp -s "$init" "$OMNIWM_LOGO_WIDGET" &&
-        cmp -s "$OMNIWM_IMAGE_LOGO_SOURCE/$image" "$dir/$image" &&
-        cmp -s "$OMNIWM_IMAGE_LOGO_SOURCE/$OMNIWM_IMAGE_LOGO_MODULE" "$dir/$OMNIWM_IMAGE_LOGO_MODULE"
+    case "${1:-apple}" in
+        apple) ! omniwm_logo_ours ;;
+        ondara) cmp -s "$OMNIWM_LOGO_SOURCE" "$OMNIWM_LOGO_WIDGET" && ! omniwm_logo_leftovers ;;
+        *) return 1 ;;
+    esac
 }
 omniwm_logo_change() (
     local choice="$1" lock="$OMNIWM_WIDGETS_DIR/.ondara-apple-menu.lock" dir="${OMNIWM_LOGO_WIDGET%/*}"
-    local init option obsolete=()
+    local name retired=()
+    omniwm_logo_option_index "$choice" >/dev/null || return 1
     if [[ "$choice" == apple ]] && ! omniwm_logo_ours; then return 0; fi
     mkdir -p "$OMNIWM_WIDGETS_DIR" || return 1
-    # Keep another installer from removing the PNG while this one publishes the widget.
     /usr/bin/shlock -f "$lock" -p "$$" || return 1
     trap 'rm -f -- "$lock"' EXIT
-    for option in "${OMNIWM_LOGO_OPTIONS[@]}"; do
-        [[ "$option" == "$choice" || "$option" == omarchy || "$option" == apple ]] || obsolete+=("$dir/ondara-$option.png")
-    done
-    if [[ "$choice" == apple || "$choice" == omarchy ]]; then obsolete+=("$dir/$OMNIWM_IMAGE_LOGO_MODULE"); fi
+    for name in "${OMNIWM_LOGO_RETIRED[@]}"; do retired+=("$dir/$name"); done
     if [[ "$choice" == apple ]]; then
-        omniwm_widget_remove apple-menu "${obsolete[@]}"
+        omniwm_widget_remove apple-menu "${retired[@]}"
         return
-    elif [[ "$choice" == omarchy ]]; then
-        omniwm_widget_install apple-menu || return 1
-    else
-        init="$(omniwm_image_logo_init "$choice")" || return 1
-        omniwm_widget_install apple-menu "$init" "$OMNIWM_IMAGE_LOGO_SOURCE/$OMNIWM_IMAGE_LOGO_MODULE" \
-            "$OMNIWM_IMAGE_LOGO_SOURCE/ondara-$choice.png" || return 1
     fi
-    rm -f -- "${obsolete[@]}"
+    omniwm_widget_install apple-menu || return 1
+    rm -f -- "${retired[@]}"
 )
-omniwm_logo_install() { omniwm_logo_change "${1:-omarchy}"; }
+omniwm_logo_install() { omniwm_logo_change "${1:-ondara}"; }
 omniwm_logo_remove() { omniwm_logo_change apple; }
 
 omniwm_record() {

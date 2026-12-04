@@ -7,7 +7,9 @@
 #        ./build.sh --open      install, restart the running copy
 #        ./build.sh --direct    build with swiftc (tools/dev-build.sh) instead of SwiftPM
 #        ./build.sh --universal one binary for Apple silicon and Intel (implies --direct)
-#        ./build.sh --universal --package   build and notarize the public app archive
+#        ./build.sh --universal --package   build the public app archive into release/:
+#                    notarized with a Developer ID SIGN_IDENTITY, SIGN_TEAM_ID, and
+#                    NOTARY_PROFILE; ad hoc signed without them
 #        PREFIX=/Applications ./build.sh   install somewhere else
 set -euo pipefail
 here=${0:A:h}
@@ -20,10 +22,20 @@ package=0
 identity="${SIGN_IDENTITY:-}"
 if [[ " $* " == *" --package "* ]]; then
   package=1
-  if [[ " $* " != *" --universal "* || "$config" != release || "$identity" != 'Developer ID Application:'* ||
-        ! "${SIGN_TEAM_ID:-}" =~ '^[A-Z0-9]{10}$' || -z "${NOTARY_PROFILE:-}" ]]; then
-    echo "Packaging needs --universal, a Developer ID Application SIGN_IDENTITY, SIGN_TEAM_ID, and NOTARY_PROFILE." >&2
+  if [[ " $* " != *" --universal "* || "$config" != release ]]; then
+    echo "Packaging needs --universal and a release build." >&2
     exit 1
+  fi
+  if [[ -n "$identity" ]]; then
+    if [[ "$identity" != 'Developer ID Application:'* || ! "${SIGN_TEAM_ID:-}" =~ '^[A-Z0-9]{10}$' || -z "${NOTARY_PROFILE:-}" ]]; then
+      echo "A notarized package needs a Developer ID Application SIGN_IDENTITY, SIGN_TEAM_ID, and NOTARY_PROFILE." >&2
+      echo "Leave SIGN_IDENTITY unset for an ad hoc signed package." >&2
+      exit 1
+    fi
+  else
+    # An ad hoc release: no Apple team, no notarization; install.sh trusts it by its SHA-256.
+    identity=-
+    SIGN_TEAM_ID=""
   fi
 fi
 
@@ -69,11 +81,13 @@ codesign --force --sign "$identity" "${sign_options[@]}" "$app"
 codesign --verify --strict "$app"
 if ((package)); then
   zip="OndaraMenu-$version-x86_64-arm64.zip"
-  lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/$name"
-  ditto -c -k --keepParent "$app" "$work/submission.zip"
-  xcrun notarytool submit "$work/submission.zip" --keychain-profile "$NOTARY_PROFILE" --wait
-  xcrun stapler staple "$app"
-  xcrun stapler validate "$app"
+  lipo "$app/Contents/MacOS/$name" -verify_arch arm64 && lipo "$app/Contents/MacOS/$name" -verify_arch x86_64
+  if [[ -n "$SIGN_TEAM_ID" ]]; then
+    ditto -c -k --keepParent "$app" "$work/submission.zip"
+    xcrun notarytool submit "$work/submission.zip" --keychain-profile "$NOTARY_PROFILE" --wait
+    xcrun stapler staple "$app"
+    xcrun stapler validate "$app"
+  fi
   verify_release_app "$app" "$SIGN_TEAM_ID"
   ditto -c -k --keepParent "$app" "$work/$zip"
   sum=$(shasum -a 256 "$work/$zip" | cut -d' ' -f1)

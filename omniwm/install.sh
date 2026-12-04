@@ -12,8 +12,8 @@
 #                                             OmniWM's keys under Keybinds
 #   ~/.config/omniwm/settings.toml            Ctrl+Option+Left / Right for previous / next
 #                                             workspace, when those are free
-#   ~/.config/omniwm/shell/widgets/apple-menu Ondara's choice of logo in OmniWM's
-#                                             menu bar (still opens the Apple menu)
+#   ~/.config/omniwm/shell/widgets/apple-menu Ondara's logo in OmniWM's menu bar, only
+#                                             when asked for (still opens the Apple menu)
 #   ~/.config/omniwm/shell/widgets/volume     the speaker icon alone for the volume, without
 #                                             the percentage; a volume widget of yours stays
 # Nothing of Ondara's runs at login: OmniWM starts itself, once you turn that on
@@ -24,17 +24,13 @@
 # one Ondara installed is upgraded to it.
 #
 # Usage: ./install.sh [--dry-run] [--only LIST]
-#   --only LIST   only these, comma-separated (default: omniwm,logo,volume):
+#   --only LIST   only these, comma-separated (default: omniwm,volume):
 #                 omniwm  OmniWM, ondara-omniwm, the menu entries, the keys
-#                 logo    the Omarchy logo
-#                 colorful-apple-logo  the colorful Apple logo
-#                 rainbow-blinds-logo  the rainbow Apple logo with shutter gaps
-#                 white-blinds-logo  the white Apple logo with shutter gaps
-#                 black-apple-logo  the solid black Apple logo
-#                 black-blinds-logo  the black Apple logo with shutter gaps
+#                 logo    Ondara's logo in place of the Apple logo
 #                 apple-logo  restore OmniWM's built-in Apple logo
 #                 volume  the volume as a speaker icon alone; leave it out to keep the percentage
-#                 Choose at most one logo key.
+#                 Choose at most one logo key. Without one, a logo an older
+#                 Ondara put there (no longer shipped) goes, and the Apple logo is back.
 #
 # Runs on the Bash 3.2 that ships with macOS. Undo it with ./uninstall.sh.
 set -euo pipefail
@@ -43,7 +39,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OMNIWM_SOURCE_BIN="$HERE/bin"
 source "$HERE/omniwm.sh"
 DRY_RUN=0
-ONLY="omniwm,logo,volume"
+ONLY="omniwm,volume"
 ONLY_KEYS=(omniwm "${OMNIWM_LOGO_KEYS[@]}" volume)
 
 while (($#)); do
@@ -59,7 +55,7 @@ while (($#)); do
             done
             [[ -n "$ONLY" ]] || { echo "--only choices: ${ONLY_KEYS[*]}" >&2; exit 2; }
             ;;
-        -h|--help) sed -n '2,41p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,35p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "Unknown option: $1 (try --help)" >&2; exit 2 ;;
     esac
     shift
@@ -73,6 +69,9 @@ for ((i=0; i<${#OMNIWM_LOGO_KEYS[@]}; i++)); do
     logo_choice="${OMNIWM_LOGO_OPTIONS[i]}"
     logo_label="${OMNIWM_LOGO_LABELS[i]}"
 done
+if [[ -z "$logo_choice" && "$(omniwm_logo_current)" == retired ]]; then
+    logo_choice=apple; logo_label="${OMNIWM_LOGO_LABELS[0]}"
+fi
 
 run() { if ((DRY_RUN)); then echo "    would run: $*"; else "$@"; fi; }
 

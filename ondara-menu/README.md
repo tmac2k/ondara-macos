@@ -44,9 +44,21 @@ individual items. Use `--check-release` to check the bundle without installing.
 
 ## Build a public release
 
-On a signing Mac, configure a Developer ID Application identity and a
-`notarytool` Keychain profile. Then run this from `ondara-menu/` with your
-identity, Apple team ID, and profile name.
+Run this from `ondara-menu/`, then commit `release/` with `install.sh`:
+
+```sh
+./build.sh --universal --package
+```
+
+It builds one app for Apple silicon and Intel, signs it ad hoc, puts the zip in
+`release/`, and pins its SHA-256 in `install.sh`, which installs only a zip
+that matches. No Apple Developer account is needed. An ad hoc app runs when
+the installer puts it in place; macOS would block it only if it were opened
+straight from a browser download.
+
+With an Apple Developer ID, the same command makes a notarized release
+instead. Configure a Developer ID Application identity and a `notarytool`
+Keychain profile, then pass them in:
 
 ```sh
 SIGN_IDENTITY='Developer ID Application: Your Name (YOURTEAMID)' \
@@ -54,10 +66,8 @@ SIGN_IDENTITY='Developer ID Application: Your Name (YOURTEAMID)' \
   ./build.sh --universal --package
 ```
 
-The build submits the app for notarization, staples the ticket, verifies the
-bundle, and updates the archive and its installer metadata. The signed source
-release supplies the expected Apple team ID. A checkout with the old ad hoc
-archive can still build the app locally.
+That build submits the app for notarization, staples the ticket, and records
+the team ID in `install.sh`, which then also requires that team's signature.
 
 Developers who want to build from source can run `build.sh`, which needs Xcode
 or the command line tools with Swift 6.2+. It builds a release binary, installs
