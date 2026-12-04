@@ -1,7 +1,6 @@
 # Shared by neovim/install.sh and uninstall.sh, and the top-level install.sh:
 # Ondara's Neovim setup (LazyVim for Java, JavaScript and TypeScript, Node,
-# and AWS), the tools it needs from Homebrew, the AI tools that can go in it,
-# and the record of what Ondara did.
+# and AWS), the tools it needs from Homebrew, and the record of what Ondara did.
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/developer/dev.sh"
 
@@ -12,8 +11,6 @@ NVIM_CONFIG="${ONDARA_NVIM_CONFIG:-$HOME/.config/nvim}"
 # One item per line: <key>|<label>. The key is what --only takes.
 NVIM_ITEMS=(
     "ide|Neovim IDE (LazyVim)"
-    "copilot|GitHub Copilot in Neovim"
-    "claude|Claude Code"
 )
 
 # The files Ondara places, relative to NVIM_CONFIG and to config/ here.
@@ -26,7 +23,9 @@ NVIM_FILES=(init.lua lua/config/lazy.lua lua/plugins/ondara-aws.lua ondara-lock.
 NVIM_ASIDE=(init.lua init.vim lua lazy-lock.json lazyvim.json)
 # What Neovim writes into the folder while it runs Ondara's config.
 NVIM_RUNTIME=(lazy-lock.json lazyvim.json)
-# Which AI tools are on, for lua/config/lazy.lua. Written from the record.
+# Older installs could turn on GitHub Copilot and Claude Code in Neovim; this
+# file switched them on. Ondara no longer installs AI tools, so install.sh and
+# uninstall.sh remove it (see nvim_drop_ai).
 NVIM_AI_FILE="$NVIM_CONFIG/ondara-ai.lua"
 
 # What LazyVim needs from Homebrew: <formula>|<command it provides>.
@@ -34,12 +33,12 @@ NVIM_AI_FILE="$NVIM_CONFIG/ondara-ai.lua"
 # (with the Command Line Tools' compiler, which Homebrew brings), and lazygit
 # for LazyVim's Git screen (Space g g).
 NVIM_DEPS=("ripgrep|rg" "fd|fd" "tree-sitter-cli|tree-sitter" "lazygit|lazygit")
-CLAUDE_CASK="claude-code"
 
 # One line per thing Ondara did: file|<path>|<SHA-256 of the copy placed>,
 # aside|<path>|<where it was set aside>, dir|<folder Ondara made>,
-# formula|<name> and cask|<name> (installed with Homebrew), and
-# enabled|copilot, enabled|claude (the AI tools turned on).
+# and formula|<name> and cask|<name> (installed with Homebrew). Records from
+# older installs can also hold enabled|copilot and enabled|claude (dropped by
+# nvim_drop_ai) and cask|claude-code (kept, so uninstall.sh still removes it).
 NVIM_MANIFEST="$STATE_DIR/neovim-installed.txt"
 
 nvim_keys() {
@@ -86,22 +85,10 @@ nvim_deps_missing() {
     done
 }
 
-# The claude command wherever it is: PATH, Homebrew, the native installer's
-# ~/.local/bin, or an old npm "local" install.
-nvim_claude_cmd() {
-    local path
-    for path in "$(dev_command claude || true)" "$HOME/.local/bin/claude" "$HOME/.claude/local/claude"; do
-        [[ -n "$path" && -x "$path" ]] && { printf '%s' "$path"; return 0; }
-    done
-    return 1
-}
-
 # Whether an item is set up with nothing left to do (quick enough for the checklist).
 nvim_present() {
     case "$1" in
         ide) nvim_config_current && [[ -z "$(nvim_deps_missing)" ]] ;;
-        copilot) nvim_recorded "enabled|copilot" ;;
-        claude) nvim_recorded "enabled|claude" && nvim_claude_cmd >/dev/null ;;
         *) return 1 ;;
     esac
 }
@@ -110,29 +97,27 @@ nvim_present() {
 nvim_needs_brew() {
     case "$1" in
         ide) [[ -n "$(nvim_deps_missing)" ]] ;;
-        claude) ! nvim_claude_cmd >/dev/null ;;
         *) return 1 ;;
     esac
 }
 
-# ondara-ai.lua, from the record: which AI tools lua/config/lazy.lua loads.
-# Removed when none is on. Respects DRY_RUN.
-nvim_write_ai() {
-    local copilot=false claude=false
-    nvim_recorded "enabled|copilot" && copilot=true
-    nvim_recorded "enabled|claude" && claude=true
-    ((${DRY_RUN:-0} == 0)) || return 0
-    if [[ "$copilot" == false && "$claude" == false ]]; then
-        rm -f -- "$NVIM_AI_FILE"
-        return 0
+# Turns off the AI tools an older install switched on: removes ondara-ai.lua
+# and the enabled|copilot and enabled|claude records. A Claude Code that
+# Ondara installed stays installed (its cask| record stays, so uninstall.sh
+# still removes it). Respects DRY_RUN; prints what it does.
+nvim_drop_ai() {
+    local had=0
+    [[ -e "$NVIM_AI_FILE" || -L "$NVIM_AI_FILE" ]] && had=1
+    nvim_recorded "enabled|copilot" && had=1
+    nvim_recorded "enabled|claude" && had=1
+    ((had)) || return 0
+    echo "  -  GitHub Copilot and Claude Code in Neovim (Ondara no longer sets up AI tools)"
+    ((${DRY_RUN:-0} == 0)) || { echo "    would run: rm -f $NVIM_AI_FILE"; return 0; }
+    rm -f -- "$NVIM_AI_FILE"
+    if [[ -f "$NVIM_MANIFEST" ]]; then
+        grep -vxE 'enabled\|(copilot|claude)' "$NVIM_MANIFEST" >"$NVIM_MANIFEST.tmp" || true
+        mv -f "$NVIM_MANIFEST.tmp" "$NVIM_MANIFEST"
     fi
-    mkdir -p "$(dirname "$NVIM_AI_FILE")"
-    cat >"$NVIM_AI_FILE" <<LUA
--- Written by Ondara's installer: the AI tools Neovim loads (see
--- lua/config/lazy.lua). Ondara's installer and uninstaller rewrite this file,
--- so edits here do not last.
-return { copilot = $copilot, claude_code = $claude }
-LUA
 }
 
 # Whether another Neovim config is there, which the first install sets aside.

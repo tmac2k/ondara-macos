@@ -8,10 +8,10 @@
 # before Ondara is back once Starship is gone:
 #   Ondara Menu      the app, its command, the font it added, its config,
 #                    history, and preferences
-#   Neovim IDE       Ondara's Neovim config and its AI tools; the config
-#                    that was there before comes back, and ripgrep, fd,
-#                    tree-sitter-cli, lazygit, and Claude Code go if Ondara
-#                    installed them
+#   Neovim IDE       Ondara's Neovim config; the config that was there
+#                    before comes back, and ripgrep, fd, tree-sitter-cli,
+#                    lazygit (and Claude Code, which older releases could
+#                    add) go if Ondara installed them
 #   Configs          the configs Ondara placed; the files they replaced are
 #                    put back
 #   OmniWM           ondara-omniwm and its menu entries; the border colors
@@ -165,7 +165,7 @@ detail_for() {
         neovim)
             names="$(record_names "$NVIM_MANIFEST")"
             if nvim_config_recorded; then names="Ondara's config (yours comes back)${names:+; $names}"
-            else names="the AI tools${names:+; $names}"; fi
+            else names="what an older Ondara set up in Neovim${names:+; $names}"; fi
             printf '%s' "$names"
             ;;
         omniwm)

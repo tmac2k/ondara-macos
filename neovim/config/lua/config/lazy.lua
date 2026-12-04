@@ -58,18 +58,6 @@ local spec = {
   { import = "lazyvim.plugins.extras.coding.mini-surround" },
 }
 
--- The AI tools picked in Ondara's installer, from ondara-ai.lua, which the
--- installer writes and removes: GitHub Copilot and Claude Code.
-local ok, ai = pcall(dofile, config .. "/ondara-ai.lua")
-if ok and type(ai) == "table" then
-  if ai.copilot then
-    table.insert(spec, { import = "lazyvim.plugins.extras.ai.copilot" })
-  end
-  if ai.claude_code then
-    table.insert(spec, { import = "lazyvim.plugins.extras.ai.claudecode" })
-  end
-end
-
 -- Last: Ondara's tweaks (lua/plugins/ondara-*.lua), your plugins, and the
 -- theme manager's lua/plugins/theme.lua, which picks the theme's colors.
 table.insert(spec, { import = "plugins" })

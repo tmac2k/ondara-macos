@@ -32,7 +32,7 @@ ensure_themes() {
     command -v curl >/dev/null 2>&1 || { echo "curl is needed to download ondara-themes $version" >&2; return 1; }
     url="https://github.com/$THEMES_REPO/archive/refs/tags/v$version.tar.gz"
     work=$(mktemp -d) || return 1
-    if ! curl -fsSL --retry 2 -o "$work/themes.tar.gz" "$url"; then
+    if ! curl -q -fsSL --proto '=https' --proto-redir '=https' --retry 2 -o "$work/themes.tar.gz" "$url"; then
         rm -rf "$work"; echo "Couldn't download $url" >&2; return 1
     fi
     actual=$(themes_sha256 "$work/themes.tar.gz")

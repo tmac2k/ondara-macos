@@ -1,22 +1,19 @@
 #!/bin/bash
 # Sets Neovim up as an IDE for Java, JavaScript and TypeScript, Node, and AWS,
-# with LazyVim, and adds the AI tools you pick:
+# with LazyVim:
 #   ide        Ondara's LazyVim config in ~/.config/nvim, and what it needs
 #              from Homebrew: ripgrep, fd, tree-sitter-cli, and lazygit.
 #              Another config already there is set aside, not deleted
 #              (init.lua, init.vim, lua/, and its plugin records), and comes
 #              back with uninstall.sh. The plugins download right away; the
 #              language servers download the first time Neovim opens.
-#   copilot    GitHub Copilot in Neovim (LazyVim's ai.copilot extra); you
-#              sign in once with :Copilot auth
-#   claude     Claude Code: the claude command (brew install --cask
-#              claude-code, unless it is on this Mac already) and its Neovim
-#              integration (LazyVim's ai.claudecode extra)
 # Each thing Ondara does is recorded, so uninstall.sh undoes exactly that.
+# GitHub Copilot and Claude Code, which older installs could turn on in
+# Neovim, are turned off again (Claude Code itself stays installed).
 #
 # Usage: ./install.sh [--dry-run] [--only LIST] [--later LIST] [--no-sync]
 #   --dry-run     show what would change without touching anything
-#   --only LIST   only these, comma-separated (ide,copilot,claude)
+#   --only LIST   only these, comma-separated (ide)
 #   --later LIST  tools the rest of this Ondara install adds afterwards
 #                 (node,java,neovim), so no reminder is printed for them
 #   --no-sync     leave downloading the plugins for when Neovim first opens
@@ -47,7 +44,7 @@ while (($#)); do
             shift; [[ $# -gt 0 ]] || { echo "--later needs a list (try --help)" >&2; exit 2; }
             LATER="$1"
             ;;
-        -h|--help) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "Unknown option: $1 (try --help)" >&2; exit 2 ;;
     esac
     shift
@@ -190,56 +187,8 @@ install_ide() {
     fi
 }
 
-# --- the AI tools ------------------------------------------------------------
-
-# The AI tools turned on in a Neovim that does not have Ondara's config, for one reminder at the end.
-without_ide=()
-ai_needs_ide() { nvim_config_recorded || selected ide || without_ide+=("$1"); }
-
-install_copilot() {
-    if nvim_recorded "enabled|copilot"; then
-        echo "  =  GitHub Copilot in Neovim (already on)"
-        return 0
-    fi
-    echo "  +  GitHub Copilot in Neovim (LazyVim's ai.copilot extra)"
-    record "enabled|copilot"
-    todo+=("GitHub Copilot: open nvim and run :Copilot auth to sign in with your GitHub account (it needs a Copilot plan; Copilot Free works).")
-    if ! dev_present node && ! later node; then
-        todo+=("GitHub Copilot runs on Node.js, which is not installed: turn on Developer › Node.js in Ondara's installer, or run: brew install node")
-    fi
-    ai_needs_ide "GitHub Copilot"
-}
-
-install_claude() {
-    local cmd new=0
-    if cmd="$(nvim_claude_cmd)"; then
-        echo "  =  Claude Code (already installed: $(short_path "$cmd"))"
-    else
-        brew_install cask "$CLAUDE_CASK" "Claude Code" || { failed=1; return 0; }
-        new=1
-    fi
-    if nvim_recorded "enabled|claude"; then
-        echo "  =  Claude Code in Neovim (already on)"
-    else
-        echo "  +  Claude Code in Neovim (LazyVim's ai.claudecode extra: Space a c opens it)"
-        record "enabled|claude"
-        ai_needs_ide "Claude Code"
-    fi
-    if ((new)) && ! ((DRY_RUN)); then
-        todo+=("Claude Code: run claude in a terminal once to sign in (it needs a Claude Pro or Max plan, or an Anthropic Console account). Homebrew does not update it on its own: brew upgrade claude-code.")
-    fi
-}
-
 selected ide && { install_ide || failed=1; }
-selected copilot && install_copilot
-selected claude && install_claude
-if selected copilot || selected claude; then
-    if ((DRY_RUN)); then echo "  ▶  would write $(short_path "$NVIM_AI_FILE")"
-    else make_dirs "$NVIM_CONFIG"; nvim_write_ai; fi
-    if ((${#without_ide[@]})); then
-        todo+=("$(printf '%s' "${without_ide[*]}" | sed 's/ Claude/ and Claude/') in Neovim $( ((${#without_ide[@]} > 1)) && echo need || echo needs) Ondara's Neovim IDE setup to load: turn on Developer › Neovim IDE in Ondara's installer.")
-    fi
-fi
+nvim_drop_ai
 
 if ((${#todo[@]})); then
     printf '\n  Still needs you:\n'

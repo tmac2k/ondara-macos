@@ -374,6 +374,12 @@ check "a Ondara theme name is refused" bash -c "! '$BIN/theme-set' --external '$
 check "a relative folder is refused" bash -c "! '$BIN/theme-set' --external relative/x omarchy-x 2>/dev/null"
 ln -s "$ext" "$WORK/linked-theme"
 check "a symlinked folder is refused" bash -c "! '$BIN/theme-set' --external '$WORK/linked-theme' omarchy-x 2>/dev/null"
+# A catalog's label with quotes and backslashes cannot end the TOML string early.
+"$BIN/theme-set" --external "$ext" omarchy-tokyo-test 'Tokyo "Night" \Evil' >/dev/null 2>&1
+check "a label's quotes and backslashes stay out of the configs" has "$THEME/ondara-menu.toml" 'name = "Ondara (Tokyo Night Evil)"'
+if python3 -c 'import tomllib' 2>/dev/null; then
+    check "  and ondara-menu.toml still parses" python3 -c 'import sys, tomllib; tomllib.load(open(sys.argv[1], "rb"))' "$THEME/ondara-menu.toml"
+fi
 "$BIN/theme-set" --native >/dev/null
 check "--native goes back to the last Ondara theme" same "$(cat "$CUR/theme.name")" gruvbox
 check "  and forgets the external one" [ ! -e "$CUR/theme.external" ]
@@ -627,33 +633,51 @@ new_entry() {
     new_entry 'themes/unknown/backgrounds/New View.png' "$fixture/New View.png"
     printf ','
     new_entry 'themes/neon/neovim.lua' "$fixture/New View.png"
+    printf ','
+    # Formats other than PNG, JPEG, and WebP are not downloaded.
+    new_entry 'themes/neon/backgrounds/Anim.gif' "$fixture/New View.png"
     printf ']}\n'
 } >"$fixture/tree.json"
+# Release tags: v0.10.0 is the newest by version number (not by name), and
+# tags that are not releases are passed over.
+release_sha=1111111111111111111111111111111111111111
+printf '[{"name":"v0.4.0","commit":{"sha":"%s"}},{"name":"v0.10.0","commit":{"sha":"%s"}},{"name":"v0.9.9","commit":{"sha":"%s"}},{"name":"nightly","commit":{"sha":"%s"}}]\n' \
+    2222222222222222222222222222222222222222 "$release_sha" 3333333333333333333333333333333333333333 4444444444444444444444444444444444444444 \
+    >"$fixture/tags.json"
 cat >"$fixture/bin/curl" <<'EOF'
 #!/bin/bash
 set -eu
+raw="https://raw.githubusercontent.com/tmac2k/ondara-themes/$REFRESH_SHA"
+out="" url=""
 while (($#)); do
     case "$1" in
         --url) url="$2"; shift ;;
-        -o)
-            cp "$REFRESH_FIXTURE/tree.json" "$2"
-            exit
-            ;;
+        -o) out="$2"; shift ;;
         --output)
+            echo "$url" >>"$REFRESH_FIXTURE/urls"
             case "$url" in
-                'https://raw.githubusercontent.com/tmac2k/ondara-themes/main/themes/neon/backgrounds/New%20View.png')
+                "$raw/themes/neon/backgrounds/New%20View.png")
                     cp "$REFRESH_FIXTURE/New View.png" "$2" ;;
-                'https://raw.githubusercontent.com/tmac2k/ondara-themes/main/themes/gruvbox/backgrounds/New%20Glow.png')
+                "$raw/themes/gruvbox/backgrounds/New%20Glow.png")
                     cp "$REFRESH_FIXTURE/${REFRESH_GLOW_FILE:-New Glow.png}" "$2" ;;
                 *) exit 1 ;;
             esac
             shift ;;
+        https://*) url="$1" ;;
     esac
     shift
 done
+if [[ -n "$out" ]]; then
+    echo "$url" >>"$REFRESH_FIXTURE/urls"
+    case "$url" in
+        'https://api.github.com/repos/tmac2k/ondara-themes/tags?per_page=100') cp "$REFRESH_FIXTURE/tags.json" "$out" ;;
+        "https://api.github.com/repos/tmac2k/ondara-themes/git/trees/$REFRESH_SHA?recursive=1") cp "$REFRESH_FIXTURE/tree.json" "$out" ;;
+        *) exit 1 ;;
+    esac
+fi
 EOF
 chmod +x "$fixture/bin/curl"
-run_refresh() { PATH="$fixture/bin:$PATH" REFRESH_FIXTURE="$fixture" "$refresh" --status-file "$fixture/status"; }
+run_refresh() { PATH="$fixture/bin:$PATH" REFRESH_FIXTURE="$fixture" REFRESH_SHA="$release_sha" "$refresh" --status-file "$fixture/status"; }
 installed_background="$HOME/.config/ondara/current/background"
 before_bg="$(readlink "$installed_background")"
 if REFRESH_GLOW_FILE='New View.png' run_refresh >"$WORK/out" 2>"$WORK/err"; then
@@ -670,6 +694,14 @@ check "wallpaper in use stays the same" same "$(readlink "$installed_background"
 check "personal wallpaper is still listed" has "$installed_menu" 'title = "Personal"'
 check "downloads only wallpapers for installed themes" [ ! -e "$downloaded/unknown" ]
 check "downloaded image matches the source" cmp -s "$fixture/New Glow.png" "$downloaded/gruvbox/New Glow.png"
+check "lists and downloads at the newest release's commit" bash -c "! grep -vE '$release_sha|/tags[?]' '$fixture/urls'"
+check "never reads a branch" lacks "$fixture/urls" "/main"
+check "skips formats other than PNG, JPEG, and WebP" [ ! -e "$downloaded/neon/Anim.gif" ]
+printf '[{"name":"nightly","commit":{"sha":"%s"}}]\n' "$release_sha" >"$fixture/tags.json.only-nightly"
+mv "$fixture/tags.json" "$fixture/tags.json.real"; mv "$fixture/tags.json.only-nightly" "$fixture/tags.json"
+if run_refresh >"$WORK/out" 2>"$WORK/err"; then check "no release tag: refuses" false
+else check "no release tag: refuses" has "$WORK/err" "Could not find an Ondara theme release"; fi
+mv -f "$fixture/tags.json.real" "$fixture/tags.json"
 run_refresh >"$WORK/out" 2>"$WORK/err"
 check "refreshing again skips existing images" has "$WORK/out" "Ondara wallpapers are up to date."
 rm "$HOME/.config/ondara/backgrounds/neon/Personal.png"

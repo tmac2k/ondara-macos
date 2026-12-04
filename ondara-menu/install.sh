@@ -180,7 +180,7 @@ link_command() {
 install_font() {
     local archive="$WORK/font.tar.xz" unpacked="$WORK/font" actual file name
     mkdir -p "$unpacked" "$FONT_DIR" "$STATE_DIR"
-    curl -fsSL --retry 2 -o "$archive" "$FONT_URL"
+    curl -q -fsSL --proto '=https' --proto-redir '=https' --retry 2 -o "$archive" "$FONT_URL"
     actual="$(shasum -a 256 "$archive" | cut -d' ' -f1)"
     if [[ "$actual" != "$FONT_SHA256" ]]; then
         echo "font checksum mismatch: expected $FONT_SHA256, got $actual"

@@ -60,7 +60,6 @@ Pick any mix of these when you install. **Ondara Core** is on by default.
 | --- | --- |
 | 🧩 **Ondara Core** | Ondara Menu (launcher), [OmniWM](https://github.com/BarutSRB/OmniWM) tiling window manager with a choice of [menu bar logos](omniwm/README.md#menu-bar-logo) and a speaker icon for volume, the Ghostty terminal, btop, htop, the Starship prompt, the theme manager and its themes, and Homebrew if you don't have it |
 | 🛠 **Developer** | Neovim set up as an IDE for Java, JavaScript/TypeScript, Node, and AWS ([LazyVim](https://www.lazyvim.org)), Node.js, Java 25 (Temurin), Rancher Desktop, and VS Code in your theme's colors |
-| 🤖 **AI** | GitHub Copilot in Neovim, and [Claude Code](https://code.claude.com) with its Neovim integration ([details](neovim/README.md#the-ai-tools)) |
 | 🎮 **Gaming** | Moonlight, plus a mouse profile with no acceleration that applies only inside Moonlight (LinearMouse) |
 | 🌐 **Other** | Firefox |
 
@@ -110,7 +109,7 @@ Run these from the verified release or trusted checkout.
 | --- | --- |
 | *(none)* | Menus: pick categories or single items, review, install |
 | `--yes` | Installs Ondara Core without asking anything |
-| `--only LIST` | Installs these categories without asking: `core`, `developer`, `ai`, `gaming`, `other` |
+| `--only LIST` | Installs these categories without asking: `core`, `developer`, `gaming`, `other` |
 | `--logo WHICH` | Sets the OmniWM menu bar logo for Ondara Core. Choose `omarchy`, `apple`, `colorful-apple`, `rainbow-blinds`, `white-blinds`, `black-apple`, or `black-blinds`. |
 | `--version` | Prints the Ondara version |
 
@@ -202,7 +201,7 @@ scripts run them in order.
 | [`omniwm/`](omniwm/README.md) | OmniWM, plus `ondara-omniwm` for themed borders and the menu's keybinds |
 | [`dotfiles/`](dotfiles) | Configs, copied to where each tool reads them |
 | [`apps/`](apps) | Ghostty, btop, htop, Neovim, Moonlight, and Firefox |
-| [`neovim/`](neovim/README.md) | Ondara's LazyVim config and what it needs, GitHub Copilot, and Claude Code |
+| [`neovim/`](neovim/README.md) | Ondara's LazyVim config and what it needs |
 | [`moonlight-mouse/`](moonlight-mouse/README.md) | The LinearMouse profile for Moonlight |
 | [`ondara-theme-manager/`](ondara-theme-manager) | `theme-set`, and the macOS-only templates (OmniWM, Ondara Menu) |
 | `themes/` | The [ondara-themes](https://github.com/tmac2k/ondara-themes) submodule: palettes, wallpapers, shared templates |

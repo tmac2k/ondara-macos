@@ -1,25 +1,21 @@
 # neovim
 
 Neovim as an IDE for Java, JavaScript and TypeScript, Node, and AWS, built on
-[LazyVim](https://www.lazyvim.org), plus GitHub Copilot and Claude Code if
-you want them. The Neovim editor itself comes from [`apps/`](../apps), and
-Node.js and Java from [`developer/`](../developer/README.md).
+[LazyVim](https://www.lazyvim.org). The Neovim editor itself comes from
+[`apps/`](../apps), and Node.js and Java from
+[`developer/`](../developer/README.md).
 
 | Item | What it does |
 | --- | --- |
 | `ide` | Ondara's LazyVim config in `~/.config/nvim`, and what LazyVim needs from Homebrew: `ripgrep`, `fd`, `tree-sitter-cli`, and `lazygit` |
-| `copilot` | GitHub Copilot suggestions in Neovim (LazyVim's `ai.copilot` extra) |
-| `claude` | Claude Code: the `claude` command (`brew install --cask claude-code`, unless you have it already) and its Neovim integration (LazyVim's `ai.claudecode` extra) |
 
 ```sh
-./install.sh                     # all three
-./install.sh --only ide          # some of them
+./install.sh
 ./install.sh --dry-run
 ./uninstall.sh                   # undoes what install.sh did
 ```
 
-In the top-level installer, `ide` is **Developer › Neovim IDE**, and the
-other two are in the **AI** category, which is off unless you pick it.
+In the top-level installer, `ide` is **Developer › Neovim IDE**.
 
 ## What's in the config
 
@@ -89,32 +85,14 @@ puts back what it set aside. Files you added under `lua/` in the meantime are
 kept as `lua.bak.<timestamp>`. Neovim's own data stays: the plugins and
 language servers it downloaded, in `~/.local/share/nvim`.
 
-## The AI tools
+## AI tools
 
-Both are LazyVim extras. The installer writes which are on to
-`~/.config/nvim/ondara-ai.lua`, and `lazy.lua` loads them from there.
-
-**GitHub Copilot** suggests code as you type, in the completion menu. Sign in
-once: open `nvim` and run `:Copilot auth`. It needs a Copilot plan (Copilot
-Free works) and runs on Node.js.
-
-**Claude Code** runs in a split beside your code and sees what you have open
-and selected. Run `claude` in a terminal once to sign in (it needs a Claude
-Pro or Max plan, or an Anthropic Console account). Then, in Neovim:
-
-| Keys | |
-| --- | --- |
-| Space a c | open or close Claude |
-| Space a f | focus Claude |
-| Space a r / Space a C | resume a past conversation / continue the last one |
-| Space a b | add the current file to the conversation |
-| Space a s | send the selection (in visual mode) |
-
-Press Space a and wait: which-key lists the rest.
-
-Homebrew doesn't update Claude Code on its own: run `brew upgrade claude-code`.
-A Claude Code you installed yourself (with its own installer, say) is used as
-it is and never uninstalled.
+Ondara doesn't install AI tools. Older releases could turn on GitHub Copilot
+and Claude Code in Neovim; installing this release turns both off again
+(it removes `~/.config/nvim/ondara-ai.lua`). A Claude Code that an older
+release installed stays installed until you run `uninstall.sh` or
+`brew uninstall --cask claude-code`. To use an AI extra anyway, turn it on
+yourself with `:LazyExtras`.
 
 What Ondara did is recorded in
 `~/Library/Application Support/ondara/neovim-installed.txt`.

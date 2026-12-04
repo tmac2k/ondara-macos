@@ -1,11 +1,12 @@
 #!/bin/bash
 # Undoes neovim/install.sh: removes Ondara's Neovim config (a file you edited
-# is kept as <name>.bak.<timestamp>), the AI tools' switch file, and what
-# Neovim wrote for that config (lazy-lock.json, lazyvim.json); puts back the
-# config that was there before; and uninstalls what install.sh installed with
-# Homebrew (ripgrep, fd, tree-sitter-cli, lazygit, Claude Code). Neovim's own
+# is kept as <name>.bak.<timestamp>) and what Neovim wrote for that config
+# (lazy-lock.json, lazyvim.json); puts back the config that was there before;
+# and uninstalls what install.sh installed with Homebrew (ripgrep, fd,
+# tree-sitter-cli, lazygit, and Claude Code, which older releases could add).
+# An older release's AI switch file (ondara-ai.lua) goes too. Neovim's own
 # data stays, as with a plain `brew uninstall`: the downloaded plugins and
-# language servers in ~/.local/share/nvim, and Claude Code's ~/.claude.
+# language servers in ~/.local/share/nvim (and Claude Code's ~/.claude).
 #
 # Usage: ./uninstall.sh [--dry-run]
 #   --dry-run   show what would change without touching anything
@@ -21,7 +22,7 @@ DRY_RUN=0
 case "${1:-}" in
     "") ;;
     --dry-run) DRY_RUN=1 ;;
-    -h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Unknown option: $1 (try --help)" >&2; exit 2 ;;
 esac
 
@@ -51,9 +52,9 @@ while IFS='|' read -r kind path sha; do
     fi
 done <"$NVIM_MANIFEST"
 
-# The AI tools' switch file, and what Neovim wrote for Ondara's config.
+# An older release's AI switch file, and what Neovim wrote for Ondara's config.
 if [[ -e "$NVIM_AI_FILE" ]]; then
-    echo "  -  $(short_path "$NVIM_AI_FILE") (the AI tools)"
+    echo "  -  $(short_path "$NVIM_AI_FILE") (an older release's AI tools)"
     run rm -f -- "$NVIM_AI_FILE"
 fi
 if ((had_config)); then

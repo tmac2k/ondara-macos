@@ -19,7 +19,7 @@ git -C themes checkout -q "v$version"
 url="https://github.com/tmac2k/ondara-themes/archive/refs/tags/v$version.tar.gz"
 tmp="$(mktemp)"
 trap 'rm -f "$tmp"' EXIT
-curl -fsSL --retry 2 -o "$tmp" "$url"
+curl -q -fsSL --proto '=https' --proto-redir '=https' --retry 2 -o "$tmp" "$url"
 if command -v sha256sum >/dev/null 2>&1; then sum="$(sha256sum "$tmp" | cut -d' ' -f1)"
 else sum="$(shasum -a 256 "$tmp" | cut -d' ' -f1)"
 fi

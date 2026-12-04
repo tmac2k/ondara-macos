@@ -23,8 +23,8 @@ has() { grep -qF -- "$2" "$1" 2>/dev/null; }
 lacks() { ! grep -qF -- "$2" "$1" 2>/dev/null; }
 same() { [[ "$1" == "$2" ]] || { printf '      got "%s", wanted "%s"\n' "$1" "$2"; return 1; }; }
 
-# The stand-ins. Formulae put their command in $W/brewbin; the claude-code
-# cask puts claude there too. FAIL_INSTALL=<name> makes that install fail.
+# The stand-ins. Formulae put their command in $W/brewbin (the claude-code
+# cask, which older releases installed, puts claude there too). FAIL_INSTALL=<name> makes that install fail.
 setup_fakes() {
     W="$WORK/$1"
     rm -rf -- "$W"; mkdir -p "$W/brewbin" "$W/brew-state" "$W/home" "$W/bin"
@@ -145,32 +145,31 @@ check "  fails" same "$st" 1
 check "  puts nothing there" [ -z "$(ls -A "$W/dotfiles/nvim")" ]
 check "  says why" has "$WORK/out" "is a link"
 
-echo "The AI tools"
+echo "An older install with the AI tools on"
 setup_fakes ai
 "$NV/install.sh" --only ide --no-sync >/dev/null 2>&1
-"$NV/install.sh" --only copilot,claude >"$WORK/out" 2>&1; st=$?
+# What an older release left: the switch file, its records, and Claude Code from Homebrew.
+printf 'return { copilot = true, claude_code = true }\n' >"$CFG/ondara-ai.lua"
+printf 'enabled|copilot\nenabled|claude\ncask|claude-code\n' >>"$(record_file)"
+touch "$W/brew-state/cask-claude-code"
+"$NV/install.sh" --only ide --no-sync >"$WORK/out" 2>&1; st=$?
 check "exits 0" same "$st" 0
-check "  writes the AI file" has "$CFG/ondara-ai.lua" "return { copilot = true, claude_code = true }"
-check "  installs Claude Code" has "$W/brew.log" "install --cask claude-code"
-check "  says how to sign in to Copilot" has "$WORK/out" ":Copilot auth"
-check "  and to Claude Code" has "$WORK/out" "run claude in a terminal"
-"$NV/install.sh" --only claude >"$WORK/out" 2>&1
-check "  again: already on" has "$WORK/out" "Claude Code in Neovim (already on)"
-check "  no second sign-in reminder" lacks "$WORK/out" "run claude in a terminal"
+check "  removes the AI file" [ ! -e "$CFG/ondara-ai.lua" ]
+check "  drops the AI records" bash -c "! grep -q '^enabled|' '$(record_file)'"
+check "  says so" has "$WORK/out" "no longer sets up AI tools"
+check "  keeps Claude Code's record for uninstall" has "$(record_file)" "cask|claude-code"
+check "  installs nothing for AI" lacks "$W/brew.log" "install --cask"
+"$NV/install.sh" --only ide --no-sync >"$WORK/out" 2>&1
+check "  again: nothing to say" lacks "$WORK/out" "AI tools"
 "$NV/uninstall.sh" >"$WORK/out" 2>&1
-check "  uninstall removes the AI file" [ ! -e "$CFG/ondara-ai.lua" ]
-check "  and Claude Code" has "$W/brew.log" "uninstall --cask claude-code"
+check "  uninstall removes Claude Code" has "$W/brew.log" "uninstall --cask claude-code"
 check "  and the config folder it made" [ ! -e "$CFG" ]
 
-echo "A Claude Code you installed yourself"
-setup_fakes ownclaude
-mkdir -p "$HOME/.local/bin"; printf '#!/bin/bash\n' >"$HOME/.local/bin/claude"; chmod +x "$HOME/.local/bin/claude"
-"$NV/install.sh" --only claude >"$WORK/out" 2>&1
-check "  is used as it is" has "$WORK/out" "Claude Code (already installed"
-check "  not installed again" lacks "$W/brew.log" "claude-code"
-check "  AI tools without the IDE: a reminder" has "$WORK/out" "Neovim IDE"
-"$NV/uninstall.sh" >/dev/null 2>&1
-check "  stays after uninstall" [ -x "$HOME/.local/bin/claude" ]
+echo "No AI items or plugins"
+check "  --only refuses copilot" bash -c "! '$NV/install.sh' --only copilot --dry-run >/dev/null 2>&1"
+check "  --only refuses claude" bash -c "! '$NV/install.sh' --only claude --dry-run >/dev/null 2>&1"
+check "  lazy.lua loads no AI extras" lacks "$NV/config/lua/config/lazy.lua" "extras.ai."
+check "  no AI plugin pins" bash -c "! grep -qiE 'copilot|claudecode' '$NV/config/ondara-lock.json'"
 
 echo "A failed download"
 setup_fakes offline
@@ -184,8 +183,8 @@ check "  a retry finishes it" bash -c "[ $st -eq 0 ] && grep -q '^formula|fd$' '
 
 echo "The top-level installer and uninstaller"
 check "  Developer row for the IDE" grep -q 'Developer|neovim|ide|' "$REPO/install.sh"
-check "  AI rows" bash -c "grep -q 'AI|neovim|copilot|' '$REPO/install.sh' && grep -q 'AI|neovim|claude|' '$REPO/install.sh'"
-check "  --only knows ai" grep -q 'CAT_KEYS=(core developer ai gaming other)' "$REPO/install.sh"
+check "  no AI rows" bash -c "! grep -qE '^ *\"AI\\|' '$REPO/install.sh'"
+check "  no ai category" grep -q 'CAT_KEYS=(core developer gaming other)' "$REPO/install.sh"
 check "  uninstall lists it" grep -q 'COMPONENTS=(.*neovim' "$REPO/uninstall.sh"
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"

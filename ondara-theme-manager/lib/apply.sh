@@ -115,9 +115,15 @@ render_templates() {
         warn "theme: $name has no colors.toml; only the files it ships are used"
         return 0
     fi
+    # The theme's name goes into comments and strings of the generated configs
+    # (name = "Ondara (<name>)" in ondara-menu.toml). An external theme's label
+    # comes from a catalog, so no control characters, quotes, or backslashes:
+    # nothing that could end a comment line or a string early.
+    local label
+    label="$(printf '%s' "${THEME_LABEL:-$(display_name "$name")}" | LC_ALL=C tr -d '\000-\037\177"\\`' | cut -c1-80)"
     {
         resolve_palette "$dir/colors.toml"
-        printf 'theme\t%s\ntheme_name\t%s\n' "$name" "${THEME_LABEL:-$(display_name "$name")}"
+        printf 'theme\t%s\ntheme_name\t%s\n' "$name" "$label"
         # ondara-themes' render variables: on macOS the editors and btop leave
         # the background to the terminal, so Ghostty's opacity shows through.
         printf 'transparent\t1\nbtop_main_bg\t\n'

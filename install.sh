@@ -10,8 +10,6 @@
 #                 up as an IDE for Java, JavaScript/TypeScript, Node, and AWS
 #                 (LazyVim); Node.js, Java 25, Rancher Desktop, and VS Code in
 #                 the theme's colors
-#   AI            GitHub Copilot in Neovim, and Claude Code with its Neovim
-#                 integration
 #   Gaming        Moonlight, and a Windows-style mouse in it (LinearMouse)
 #   Other         Firefox
 # Each component's own installer does the work: homebrew/, ondara-menu/, omniwm/,
@@ -21,7 +19,7 @@
 # Usage: ./install.sh [--yes | --only LIST] [--logo WHICH] | --version
 #   --yes         ask nothing, and install Ondara Core
 #   --only LIST   ask nothing, and install these categories, comma-separated:
-#                 core, developer, ai, gaming, other
+#                 core, developer, gaming, other
 #   --logo WHICH  OmniWM's menu bar logo: omarchy (default on new installs),
 #                 apple, colorful-apple, rainbow-blinds, white-blinds,
 #                 black-apple, or black-blinds.
@@ -52,12 +50,11 @@ source "$ROOT/homebrew/homebrew.sh"
 OMNIWM_SOURCE_BIN="$ROOT/omniwm/bin"
 source "$ROOT/omniwm/omniwm.sh"
 
-CATS=("Ondara Core" Developer AI Gaming Other)
-CAT_KEYS=(core developer ai gaming other)
+CATS=("Ondara Core" Developer Gaming Other)
+CAT_KEYS=(core developer gaming other)
 CAT_BLURB=(
     "Homebrew, Ondara Menu, OmniWM, Ghostty, themes, Starship"
     "Neovim IDE, Node.js, Java 25, Rancher Desktop, VS Code"
-    "GitHub Copilot and Claude Code, in Neovim"
     "Moonlight, with a Windows-style mouse in it"
     "Firefox"
 )
@@ -66,9 +63,10 @@ while (($#)); do
     case "$1" in
         --yes|-y) ASSUME_YES=1 ;;
         --only)
-            [[ -n "${2:-}" ]] || die "--only needs a list: core, developer, ai, gaming, other"
+            [[ -n "${2:-}" ]] || die "--only needs a list: core, developer, gaming, other"
             ONLY_CATS="$2"; ASSUME_YES=1; shift
             for key in ${ONLY_CATS//,/ }; do
+                [[ "$key" != ai ]] || die "the ai category was removed: Ondara no longer installs AI tools"
                 [[ " ${CAT_KEYS[*]} " == *" $key "* ]] || die "unknown category for --only: $key (known: ${CAT_KEYS[*]})"
             done
             ;;
@@ -78,7 +76,7 @@ while (($#)); do
             shift
             ;;
         --version|-v) echo "$ONDARA_VERSION"; exit 0 ;;
-        -h|--help) sed -n '2,37p' "$ROOT/install.sh" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,28p' "$ROOT/install.sh" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) die "unknown option: $1 (try --help)" ;;
     esac
     shift
@@ -116,8 +114,6 @@ ITEMS=(
     "Developer|developer|java|Java 25 (Temurin JDK)|from Homebrew, into /Library/Java; asks for your password"
     "Developer|developer|rancher|Rancher Desktop|containers and Kubernetes: docker, nerdctl, kubectl"
     "Developer|developer|vscode|Visual Studio Code|editor from Homebrew; its colors follow the theme, Omarchy's too"
-    "AI|neovim|copilot|GitHub Copilot in Neovim|suggestions as you type; sign in with :Copilot auth (a Copilot plan, Free works)"
-    "AI|neovim|claude|Claude Code|the claude command, and Claude beside your code in Neovim (a Claude plan)"
     "Gaming|apps|moonlight|Moonlight|game streaming client, from Homebrew"
     "Gaming|moonlight-mouse|linearmouse|Moonlight Mouse Optimization|in Moonlight only: no acceleration, Windows-style scrolling (LinearMouse)"
     "Other|apps|firefox|Firefox|web browser, from Homebrew"

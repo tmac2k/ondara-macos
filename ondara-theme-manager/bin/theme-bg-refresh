@@ -2,7 +2,8 @@
 # ondara:summary=Download new wallpapers for Ondara's built-in themes.
 #
 # Usage: theme-bg-refresh
-#   Adds missing wallpapers and updates the menu, keeping the current picture.
+#   Adds wallpapers from the newest ondara-themes release that are missing here,
+#   and updates the menu, keeping the current picture.
 set -euo pipefail
 self="$0"; while [[ -L "$self" ]]; do link="$(readlink "$self")"; case "$link" in /*) self="$link" ;; *) self="$(dirname "$self")/$link" ;; esac; done
 source "$(dirname "$self")/../lib/common.sh"
@@ -17,7 +18,7 @@ case "${1:-}" in
         [[ $# == 2 && "$2" == /* ]] || die "Usage: theme-bg-refresh"
         status_file="$2"
         ;;
-    -h|--help) sed -n '2,5p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "Usage: theme-bg-refresh" ;;
 esac
 
@@ -28,9 +29,12 @@ status() {
     fi
 }
 
+# Wallpapers come from the newest ondara-themes release (a vX.Y.Z tag), never
+# from a branch: the tag is resolved to its commit once, and the listing and
+# every download use that commit. Each file is then checked against the
+# listing's Git blob hash before any of them is kept.
 repo=tmac2k/ondara-themes
-tree_url="https://api.github.com/repos/$repo/git/trees/main?recursive=1"
-raw_url="https://raw.githubusercontent.com/$repo/main"
+tags_url="https://api.github.com/repos/$repo/tags?per_page=100"
 network=(--fail --silent --show-error --location --proto '=https' --proto-redir '=https'
          --connect-timeout 10 --max-time 120 --retry 1)
 
@@ -43,9 +47,18 @@ trap 'exit 143' TERM
 status "Checking all Ondara themes…"
 lock_acquire "$refresh_lock"
 work="$(mktemp -d "$STATE/wallpaper-refresh.XXXXXX")"
+curl -q "${network[@]}" --max-filesize 1M -o "$work/tags.json" "$tags_url" \
+    || die "Could not fetch Ondara's theme releases from GitHub. Try again later."
+release="$(osascript -l JavaScript "$LIB/wallpaper-tree.js" tag "$work/tags.json")" \
+    || die "Could not find an Ondara theme release on GitHub."
+IFS=$'\t' read -r release_tag release_sha <<<"$release"
+[[ "$release_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$release_sha" =~ ^[0-9a-f]{40}$ ]] \
+    || die "GitHub's answer about Ondara's theme releases was not understood."
+tree_url="https://api.github.com/repos/$repo/git/trees/$release_sha?recursive=1"
+raw_url="https://raw.githubusercontent.com/$repo/$release_sha"
 curl -q "${network[@]}" --max-filesize 8M -o "$work/tree.json" "$tree_url" \
     || die "Could not fetch Ondara's wallpaper list from GitHub. Try again later."
-osascript -l JavaScript "$LIB/wallpaper-tree.js" "$work/tree.json" >"$work/list" \
+osascript -l JavaScript "$LIB/wallpaper-tree.js" tree "$work/tree.json" >"$work/list" \
     || die "Could not read Ondara's wallpaper list from GitHub."
 
 download_batch() {
@@ -82,7 +95,7 @@ while IFS=$'\t' read -r index size sha theme filename url; do
     actual="$({ printf 'blob %s\000' "$size"; cat "$image"; } | shasum | cut -d ' ' -f 1)"
     [[ "$actual" == "$sha" ]] || die "GitHub's wallpaper listing changed while downloading. Try again."
     case "$(file -b --mime-type "$image")" in
-        image/jpeg|image/png|image/webp|image/heic|image/heif|image/gif|image/tiff|image/bmp|image/x-ms-bmp) ;;
+        image/jpeg|image/png|image/webp) ;;
         *) die "GitHub returned an unsupported image for $filename." ;;
     esac
 done <"$work/pending"
