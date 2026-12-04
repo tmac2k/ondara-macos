@@ -55,8 +55,8 @@ public enum BuiltinThemes {
     padding = 18
     search_height = 44
     gap = 10
-    corner_radius = 16
-    row_corner_radius = 8
+    corner_radius = 0             # square, like OmniWM's window borders
+    row_corner_radius = 0
     border_width = 2
     icon_size = 18
     row_inset = 20

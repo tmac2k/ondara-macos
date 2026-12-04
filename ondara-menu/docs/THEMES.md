@@ -72,7 +72,7 @@ A missing family falls back to the monospaced system font.
 | `row_height`, `row_spacing` | | 48, 4 |
 | `padding`, `gap`, `row_inset` | | 18, 10, 20 |
 | `search_height` | | 44 |
-| `corner_radius`, `row_corner_radius` | | 16, 8 |
+| `corner_radius`, `row_corner_radius` | | 0, 0 (square) |
 | `border_width` | 0–8 | 2 |
 | `icon_size` | 0–64 (0 hides icons) | 18 |
 | `top_offset` | 0–0.8, fraction of the screen above the panel | 0.22 |

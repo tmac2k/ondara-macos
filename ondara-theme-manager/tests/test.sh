@@ -56,6 +56,7 @@ check "omniwm: the bar is black under a dark theme" bash -c "grep -A2 '^\[shell.
 check "omniwm: and white under a light one" bash -c "awk -f '$ROOT/lib/palette.awk' '$THEMES/white/colors.toml' | grep -qx 'bar_background	#ffffff'"
 check "omniwm: the shell theme says which mode it is" bash -c "grep -A1 '^\[shell.theme\]' '$THEME/omniwm.toml' | grep -qx 'mode = \"dark\"'"
 check "the launcher has square corners, like OmniWM" has "$THEME/ondara-menu.toml" 'corner_radius = 0'
+check "the launcher's rows have square corners too" has "$THEME/ondara-menu.toml" 'row_corner_radius = 0'
 
 echo "1. theme-set catppuccin"
 start=$(date +%s)

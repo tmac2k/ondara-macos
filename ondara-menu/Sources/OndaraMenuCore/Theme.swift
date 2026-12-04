@@ -90,8 +90,8 @@ public struct ThemeGeometry: Sendable, Equatable {
     public var padding = 20.0
     public var searchHeight = 44.0
     public var gap = 10.0
-    public var cornerRadius = 16.0
-    public var rowCornerRadius = 8.0
+    public var cornerRadius = 0.0
+    public var rowCornerRadius = 0.0
     public var borderWidth = 2.0
     public var iconSize = 18.0
     /// Fraction of the screen height above the panel's top edge (layout "center" and "top").

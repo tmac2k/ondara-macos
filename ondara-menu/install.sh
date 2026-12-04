@@ -30,7 +30,7 @@ WORK=""
 # The bundled build. Update these together when a new version is built into release/.
 RELEASE_VERSION="0.1.0"
 RELEASE_ZIP="$ROOT/release/OndaraMenu-$RELEASE_VERSION-x86_64-arm64.zip"
-RELEASE_SHA256="800fd3cf9313e96037ced7427acf8a446c5d4c26a9fd960d47a1a310f47e8b9e"
+RELEASE_SHA256="015501a2a09d3616bf1823bd92111b74deefa8ba928557d11baf87c04b02968b"
 RELEASE_TEAM_ID=""
 ZIP_PATH="$RELEASE_ZIP"
 CHECK_RELEASE=0

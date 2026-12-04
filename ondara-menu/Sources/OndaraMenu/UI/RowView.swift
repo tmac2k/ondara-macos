@@ -34,7 +34,7 @@ final class RowView: NSTableRowView {
                 s.selectionBackground.setFill()
                 NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
                 s.accent.setFill()
-                NSBezierPath(roundedRect: NSRect(x: rect.minX, y: rect.minY + 6, width: 3, height: rect.height - 12), xRadius: 1.5, yRadius: 1.5).fill()
+                NSBezierPath(roundedRect: NSRect(x: rect.minX, y: rect.minY + 6, width: 3, height: rect.height - 12), xRadius: min(radius, 1.5), yRadius: min(radius, 1.5)).fill()
             case "outline":
                 s.selectionForeground.withAlphaComponent(0.6).setStroke()
                 let p = NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: radius, yRadius: radius)

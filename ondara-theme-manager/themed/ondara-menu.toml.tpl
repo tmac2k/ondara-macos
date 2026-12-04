@@ -21,3 +21,4 @@ warning = "{{ yellow }}"
 # Square corners, like OmniWM's window borders.
 [geometry]
 corner_radius = 0
+row_corner_radius = 0
