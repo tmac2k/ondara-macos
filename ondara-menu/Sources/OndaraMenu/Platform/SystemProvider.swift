@@ -77,11 +77,11 @@ enum SystemProvider {
             Item(id: "look:dark-mode", title: "Toggle Dark Mode", subtitle: "Switch macOS between light and dark (asks for Automation once)",
                  parent: p, icon: .symbol("circle.lefthalf.filled"), keywords: ["dark", "light", "night", "theme"],
                  action: osascript("tell application \"System Events\" to tell appearance preferences to set dark mode to not dark mode"),
-                 keepOpen: true, order: 1),
+                 keepOpen: true, order: 3),
             Item(id: "look:customize-theme", title: "Customize Current Theme…", subtitle: "Create an editable copy in themes/",
-                 parent: p, icon: .symbol("paintbrush"), keywords: ["edit theme", "colors", "fonts"], action: .builtin("theme.customize"), order: 3),
+                 parent: p, icon: .symbol("paintbrush"), keywords: ["edit theme", "colors", "fonts"], action: .builtin("theme.customize"), order: 4),
             Item(id: "look:themes-folder", title: "Open Themes Folder", parent: p, icon: .symbol("folder"),
-                 action: .builtin("folder.themes"), order: 4),
+                 action: .builtin("folder.themes"), order: 5),
         ]
     }
 

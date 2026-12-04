@@ -41,6 +41,8 @@ EXTERNAL_FILE="$CURRENT/theme.external"
 NATIVE_FILE="$CURRENT/native.name"
 BG_LINK="$CURRENT/background"
 MENU_COMMANDS="$ONDARA_CONFIG/menu/commands/themes.toml"
+# Each theme's Ondara Menu colors, which the launcher shows while its row is selected.
+MENU_PREVIEWS="$ONDARA_CONFIG/menu/theme-previews"
 
 STATE="${ONDARA_THEME_STATE_DIR:-$HOME/.local/state/ondara}"
 DOWNLOADED_BACKGROUNDS="$STATE/downloaded-backgrounds"

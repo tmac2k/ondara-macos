@@ -36,6 +36,12 @@ final class OmarchyIntegration: ExternalThemeProvider {
     /// Preview themes by item id (nil: that item has no usable palette).
     private var previews: [String: Theme?] = [:]
 
+    /// The job running now, for the status box. Loading the library at startup is not shown.
+    var activity: String? {
+        guard let running, running.key != "startup" else { return nil }
+        return running.message + (queued.isEmpty ? "" : " · then \(queued.count) more")
+    }
+
     // MARK: Lifecycle
 
     func start() {

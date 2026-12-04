@@ -129,7 +129,7 @@ if [[ -s "$RECORD" ]]; then
 fi
 
 # Generated files: the current theme, the launcher's list, caches and locks.
-for path in "$CURRENT" "$MENU_COMMANDS" "$SETTINGS" "$STARSHIP_DIR" "$STATE" "$CACHE" "$SHARE"; do
+for path in "$CURRENT" "$MENU_COMMANDS" "$MENU_PREVIEWS" "$SETTINGS" "$STARSHIP_DIR" "$STATE" "$CACHE" "$SHARE"; do
     if [[ -e "$path" || -L "$path" ]]; then
         echo "  -  $(short_path "$path")"
         run rm -rf -- "$path"

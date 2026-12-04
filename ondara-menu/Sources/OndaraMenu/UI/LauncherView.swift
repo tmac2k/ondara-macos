@@ -240,7 +240,9 @@ final class LauncherView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         var fieldX = textX
         if !crumb.isHidden {
             crumb.sizeToFit()
-            let cw = min(crumb.frame.width, w * 0.45)
+            // Up to almost half the panel, or more when that still leaves room to type.
+            let roomToType = max(style.searchFont.pointSize * 7, 120)
+            let cw = min(crumb.frame.width, max(w * 0.45, w - textX - g.padding - g.rowInset / 2 - 6 - roomToType))
             let ch = crumb.frame.height
             // The crumb uses a smaller font than the query, so centering each
             // one leaves them on different lines. Put both on one baseline.

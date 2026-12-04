@@ -56,6 +56,14 @@ enum Snapshot {
         #endif
         for (theme, apply) in looks {
             if let error = apply() { print("skip \(theme): \(error)"); continue }
+            if wanted?.contains("hud") ?? true {
+                let hud = launcher.hud, style = launcher.style
+                hud.update("a", title: "Omarchy Themes", message: "Installing 3 of 18 · Tokyo Night · then 1 more", style: style)
+                hud.finish("b", title: "Refresh All Wallpapers", message: "Downloaded 12 new wallpapers for 4 themes", error: false, style: style)
+                hud.finish("c", title: "Theme", message: "Could not apply Nord: theme-set exited with status 1", error: true, style: style)
+                if let view = hud.contentView { capture(view: view, dark: style.dark, to: "\(dir)/\(theme)-hud.png") }
+                print("\(dir)/\(theme)-hud.png")
+            }
             for (name, setup) in states where wanted?.contains(name) ?? true {
                 setup()
                 let file = "\(dir)/\(theme)-\(name).png"
@@ -94,6 +102,11 @@ enum Snapshot {
             print("rows=\(view.table.numberOfRows) table=\(view.table.frame) scroll=\(view.scroll.frame) rv0=\(String(describing: view.table.rowView(atRow: 0, makeIfNecessary: false)))")
         }
 
+        capture(view: view, dark: style.dark, to: file)
+    }
+
+    /// Any view at 2x on a desktop-like backdrop.
+    static func capture(view: NSView, dark: Bool, to file: String) {
         // Render at 2x even with no screen attached, where the backing scale is 1.
         guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width * 2), pixelsHigh: Int(view.bounds.height * 2),
                                          bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
@@ -110,7 +123,7 @@ enum Snapshot {
         out.size = size
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: out)
-        (style.dark ? NSColor(white: 0.13, alpha: 1) : NSColor(white: 0.86, alpha: 1)).setFill()
+        (dark ? NSColor(white: 0.13, alpha: 1) : NSColor(white: 0.86, alpha: 1)).setFill()
         NSRect(origin: .zero, size: size).fill()
         rep.draw(in: NSRect(x: margin, y: margin, width: view.bounds.width, height: view.bounds.height), from: .zero,
                  operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)

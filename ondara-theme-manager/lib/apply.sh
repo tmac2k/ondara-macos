@@ -278,7 +278,7 @@ write_menu_commands() {
             printf 'exec = "%s"\nargs = ["%s"]\n\n' "$(toml_escape "$bin/theme-set")" "$(toml_escape "$name")"
         done < <(theme_names)
         printf '[[command]]\nid = "ondara-theme-bg-next"\ntitle = "Next Background"\ncategory = "appearance/backgrounds"\nicon = "arrow.right.circle"\norder = -2\nkeep_open = true\nexec = "%s"\n\n' "$(toml_escape "$bin/theme-bg-next")"
-        printf '[[command]]\nid = "ondara-theme-bg-refresh"\ntitle = "Refresh All Wallpapers"\nsubtitle = "Download missing wallpapers for all built-in themes"\ncategory = "appearance"\nicon = "arrow.clockwise"\nkeywords = ["update", "download", "themes"]\norder = -1\nkeep_open = true\nexec = "%s"\nargs = ["--notify"]\n\n' "$(toml_escape "$bin/theme-bg-refresh")"
+        printf '[[command]]\nid = "ondara-theme-bg-refresh"\ntitle = "Refresh All Wallpapers"\nsubtitle = "Download missing wallpapers for all built-in themes"\ncategory = "appearance"\nicon = "arrow.clockwise"\nkeywords = ["update", "download", "themes"]\norder = 2\nkeep_open = true\nexec = "%s"\nargs = ["--notify"]\n\n' "$(toml_escape "$bin/theme-bg-refresh")"
         printf '[[command]]\nid = "ondara-theme-refresh"\ntitle = "Refresh Theme"\nsubtitle = "Apply template edits"\ncategory = "appearance/themes"\nicon = "arrow.clockwise"\norder = 100\nexec = "%s"\n\n' "$(toml_escape "$bin/theme-refresh")"
         if [[ -n "$current" ]]; then
             # In the order theme-bg-next goes through them, not by title.
@@ -294,6 +294,48 @@ write_menu_commands() {
         fi
     } >"$tmp"
     mv -f "$tmp" "$MENU_COMMANDS"
+}
+
+# Ondara Menu's colors for every theme, rendered as theme-set would render
+# ondara-menu.toml, into ~/.config/ondara/menu/theme-previews/<name>.toml. The
+# launcher loads them so a Themes row shows its look while selected. Only
+# redone when a theme, template, or this code changes; replaced in one step.
+write_menu_previews() {
+    local stamp name dir work tmp tpl section label
+    stamp="$({ stat -f '%m' "$BUILTIN_THEMES" "$BUILTIN_THEMES"/*/ "$BUILTIN_THEMES"/*/colors.toml \
+        "$USER_THEMES" "$USER_THEMES"/*/ "$USER_THEMES"/*/colors.toml "$USER_THEMES"/*/ondara-menu*.toml \
+        "$USER_TEMPLATES" "$BUILTIN_TEMPLATES/ondara-menu.toml.tpl" "$LIB/palette.awk" "$LIB/render.awk" 2>/dev/null || true; } | tr '\n' ' ')"
+    [[ "$stamp" != "$(cat "$MENU_PREVIEWS/.stamp" 2>/dev/null)" ]] || return 0
+    tpl="$(template_for ondara-menu.toml)"
+    [[ -n "$tpl" ]] || return 0
+    work="$(mktemp -d "${TMPDIR:-/tmp}/ondara-menu-previews.XXXXXX")" || return 0
+    tmp="$MENU_PREVIEWS.tmp.${BASHPID:-$$}"
+    rm -rf -- "$tmp"
+    mkdir -p "$tmp"
+    while IFS= read -r name; do
+        [[ -n "$name" && "$name" != *[[:cntrl:]]* && "$name" != */* ]] || continue
+        dir="$work/$name"
+        # The same folder theme-set would stage: the built-in copy, then yours on top.
+        NEXT_DIR="$dir" stage_theme "$name" 2>/dev/null || continue
+        if [[ ! -f "$dir/ondara-menu.toml" ]]; then
+            [[ -f "$dir/colors.toml" ]] || continue
+            label="$(printf '%s' "$(display_name "$name")" | LC_ALL=C tr -d '\000-\037\177"\\`' | cut -c1-80)"
+            { resolve_palette "$dir/colors.toml"; printf 'theme\t%s\ntheme_name\t%s\ntransparent\t1\nbtop_main_bg\t\n' "$name" "$label"; } \
+                >"$dir/palette.tsv" 2>/dev/null || continue
+            awk -f "$LIB/render.awk" "$dir/palette.tsv" "$tpl" >"$dir/ondara-menu.toml" 2>/dev/null || continue
+            for section in "$dir"/ondara-menu.*.toml; do
+                [[ -f "$section" ]] || continue
+                section="${section##*/}"; section="${section#ondara-menu.}"; section="${section%.toml}"
+                awk -v section="$section" -f "$LIB/section.awk" "$dir/ondara-menu.$section.toml" "$dir/ondara-menu.toml" >"$dir/ondara-menu.toml.tmp" \
+                    && mv -f "$dir/ondara-menu.toml.tmp" "$dir/ondara-menu.toml"
+            done
+        fi
+        cp -- "$dir/ondara-menu.toml" "$tmp/$name.toml"
+    done < <(theme_names)
+    rm -rf -- "$work"
+    printf '%s' "$stamp" >"$tmp/.stamp"
+    rm -rf -- "$MENU_PREVIEWS"
+    mv -- "$tmp" "$MENU_PREVIEWS"
 }
 
 # Thumbnails for the pickers: ~/.cache/ondara/theme-selector/previews/<name>.<ext>,

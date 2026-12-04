@@ -338,6 +338,15 @@ wallpaper_count="$(find "$THEMES/neon/backgrounds" -maxdepth 1 -type f \( -name 
 check "a command per wallpaper" same "$(grep -c 'theme-bg-set' "$menu")" "$wallpaper_count"
 check "Backgrounds comes right after Themes (order 0) in Appearance" same "$(grep -A4 '^id = "appearance/backgrounds"' "$menu" | grep '^order')" "order = 1"
 check "Appearance offers Refresh All Wallpapers" same "$(grep -A3 '^id = "ondara-theme-bg-refresh"' "$menu" | tail -n 1)" 'category = "appearance"'
+check "  right after Themes and Backgrounds (order 2)" same "$(grep -A6 '^id = "ondara-theme-bg-refresh"' "$menu" | grep '^order')" "order = 2"
+
+echo "Ondara Menu gets every theme's colors for previews"
+previews="$HOME/.config/ondara/menu/theme-previews"
+( source "$ROOT/lib/common.sh"; source "$LIB/apply.sh"; write_menu_previews )
+check "a preview per theme" same "$(find "$previews" -name '*.toml' | wc -l | tr -d ' ')" "$("$BIN/theme-list" | wc -l | tr -d ' ')"
+check "  gruvbox's in its own colors" has "$previews/gruvbox.toml" 'background = "#282828"'
+check "  named like the theme-set file" has "$previews/gruvbox.toml" 'name = "Ondara (Gruvbox)"'
+check "  matching what theme-set renders" same "$(grep -v '^#' "$previews/neon.toml")" "$(grep -v '^#' "$THEME/ondara-menu.toml")"
 
 echo "theme-set --external: a theme folder kept elsewhere (Ondara Menu's Omarchy themes)"
 "$BIN/theme-set" gruvbox >/dev/null

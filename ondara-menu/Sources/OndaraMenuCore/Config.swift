@@ -173,6 +173,8 @@ public struct OndaraIntegration: Sendable, Equatable {
     public var themeFile = "~/.config/ondara/current/theme/ondara-menu.toml"
     /// Commands and categories Ondara registers.
     public var commandsDirectory = "~/.config/ondara/menu/commands"
+    /// Each desktop theme's launcher colors (`<theme>.toml`), shown while its row is selected.
+    public var previewsDirectory = "~/.config/ondara/menu/theme-previews"
     public init() {}
 }
 
@@ -253,6 +255,7 @@ public enum ConfigLoader {
             if let v = k.oneOf("mode", ["auto", "off"]) { config.ondara.mode = v }
             if let v = k.string("theme_file") { config.ondara.themeFile = v }
             if let v = k.string("commands_directory") { config.ondara.commandsDirectory = v }
+            if let v = k.string("previews_directory") { config.ondara.previewsDirectory = v }
             extra += k.finish()
         }
 

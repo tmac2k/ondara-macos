@@ -9,6 +9,13 @@ import Testing
         #expect(config == AppConfig())
     }
 
+    @Test func ondaraPreviewsDirectory() {
+        #expect(AppConfig().ondara.previewsDirectory == "~/.config/ondara/menu/theme-previews")
+        let (c, diags) = ConfigLoader.parse("[ondara]\npreviews_directory = \"~/previews\"\n", file: "config.toml")
+        #expect(diags.isEmpty)
+        #expect(c.ondara.previewsDirectory == "~/previews")
+    }
+
     @Test func readsEverySection() {
         let (c, diags) = ConfigLoader.parse("""
         theme = "ondara-terminal"

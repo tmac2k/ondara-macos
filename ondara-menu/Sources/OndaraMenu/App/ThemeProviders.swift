@@ -23,6 +23,10 @@ protocol ExternalThemeProvider: AnyObject {
     /// Omarchy theme Ondara already includes is not offered twice.
     var ondaraThemeNames: (() -> Set<String>)? { get set }
 
+    /// What its background work is doing now ("Installing 3 of 18 · Nord"), or
+    /// nil when there is nothing to show. Read after `onChange`.
+    var activity: String? { get }
+
     /// Called once the launcher is up; never on the startup path.
     func start()
     /// Rows for the menu. `activeThemeID` is this provider's active theme, if it is the active provider.

@@ -79,4 +79,6 @@ lock_release
 run_reloaders
 run_hooks "$name"
 ( warm_previews >/dev/null 2>&1 & )
+# After the apps have reloaded; only slow (under a second) when themes changed.
+write_menu_previews >/dev/null 2>&1 || true
 printf 'Theme: %s\n' "$(theme_label "$name")"

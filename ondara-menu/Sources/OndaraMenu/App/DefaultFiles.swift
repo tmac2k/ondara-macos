@@ -47,6 +47,7 @@ enum DefaultFiles {
     # mode = "auto"                # auto: use the files below when they exist; off: ignore them
     # theme_file = "~/.config/ondara/current/theme/ondara-menu.toml"
     # commands_directory = "~/.config/ondara/menu/commands"
+    # previews_directory = "~/.config/ondara/menu/theme-previews"   # each theme's colors, shown while its row is selected
 
     # [omarchy]                    # optional Omarchy themes (Appearance › Omarchy Themes)
     # enabled = true               # false removes the menu and installs; installed themes are kept

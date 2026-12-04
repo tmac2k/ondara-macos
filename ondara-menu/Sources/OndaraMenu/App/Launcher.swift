@@ -14,6 +14,8 @@ final class Launcher: NSObject, NSTextFieldDelegate {
     let panel = LauncherPanel()
     private(set) var view: LauncherView
     private let toast = Toast()
+    /// What background work is doing, in the screen's top-right corner.
+    let hud = StatusHUD()
     private(set) var theme: Theme
     private(set) var style: Style
     private var keymap = KeyMap()
@@ -208,7 +210,15 @@ final class Launcher: NSObject, NSTextFieldDelegate {
         guard let provider = inactiveExternal ?? ThemeProviders.make(config: store.config) else { return }
         inactiveExternal = nil
         provider.onChange = { [weak self] in self?.externalChanged() }
-        provider.notify = { [weak self] message, isError in self?.show(message: message, error: isError) }
+        provider.notify = { [weak self] message, isError in
+            guard let self else { return }
+            if self.hud.isRunning(Self.omarchyActivity) {
+                self.hud.finish(Self.omarchyActivity, message: message, error: isError, style: self.style)
+                if self.panel.isVisible { self.show(message: message, error: isError) }
+            } else {
+                self.show(message: message, error: isError)
+            }
+        }
         provider.activate = { [weak self] id in self?.setExternalTheme(id) }
         provider.themeGeneration = { [weak self] in self?.themeGeneration ?? 0 }
         provider.ondaraThemeNames = { [weak self] in self.map { Set($0.ondaraThemeRows.keys) } ?? [] }
@@ -219,6 +229,7 @@ final class Launcher: NSObject, NSTextFieldDelegate {
     /// The provider's rows changed (install, removal, catalog). Its active
     /// theme may have changed or gone, so resolve again.
     private func externalChanged() {
+        syncExternalActivity()
         let hadPreview = previewing != nil
         previewing = nil
         let external = activeState.activeTheme.provider != .ondara
@@ -226,6 +237,18 @@ final class Launcher: NSObject, NSTextFieldDelegate {
         if external || hadPreview { restyle() }
         refreshStaticSources()
         rebuild()
+    }
+
+    private static let omarchyActivity = "omarchy"
+
+    /// Shows the provider's running job in the status box. A job that ends
+    /// says how in `notify`; one that ends without a word just says done.
+    private func syncExternalActivity() {
+        if let activity = external?.activity {
+            hud.update(Self.omarchyActivity, title: "Omarchy Themes", message: activity, style: style)
+        } else if hud.isRunning(Self.omarchyActivity) {
+            hud.finish(Self.omarchyActivity, message: "Done", error: false, style: style)
+        }
     }
 
     /// A result from a background job: in the panel when it is open, else a toast.
@@ -255,10 +278,12 @@ final class Launcher: NSObject, NSTextFieldDelegate {
         let sizeChanged = next.geometry.iconSize != style.geometry.iconSize
         style = next
         keybindFit = nil
+        listFits = [:]
         if sizeChanged { icons.clear() }
         view.apply(style)
         panel.fieldEditor.insertionPointColor = style.caret
         panel.hasShadow = style.effects.shadowRadius > 0
+        if previewing == nil { hud.restyle(style) }
         if panel.isVisible { render(animated: false) }
     }
 
@@ -474,6 +499,7 @@ final class Launcher: NSObject, NSTextFieldDelegate {
         if !catalog.duplicates.isEmpty { Log.debug("duplicate ids ignored: \(catalog.duplicates.prefix(10))") }
         model.setCatalog(catalog)
         keybindFit = nil
+        listFits = [:]
         if panel.isVisible { render() }
     }
 
@@ -609,7 +635,59 @@ final class Launcher: NSObject, NSTextFieldDelegate {
             view.keyColumnWidth = fit.key
             return fit.width
         }
-        return model.showsWideList ? style.wideListWidth : style.width
+        if model.showsWideList { return style.wideListWidth }
+        return fittedWidth()
+    }
+
+    /// Panel widths that fit every row of a list, by list. Cleared with the catalog and theme.
+    private var listFits: [String: CGFloat] = [:]
+
+    /// Wide enough for the open list's longest row and its breadcrumb, so
+    /// nothing is cut off, between the theme's width and a cap. Measured over
+    /// the whole list rather than the rows a search left, so the panel does
+    /// not change width while typing. Home and search use the theme's width.
+    private func fittedWidth() -> CGFloat {
+        let base = style.width
+        let key: String, rows: [(title: String, hint: String?, chevron: Bool, mark: Bool)]
+        switch model.state.mode {
+        case .actions(let id), .confirm(let id, .some(_)):
+            key = "actions:" + id
+            if let fit = listFits[key] { return fit }
+            rows = model.catalog.item(id).map { model.actions(for: $0).map { ($0.title, $0.hint, false, false) } } ?? []
+        case .list, .confirm(_, .none):
+            guard let category = model.currentCategory, !model.isGlobalFallback, model.prefixScope == nil else { return base }
+            key = category.id
+            if let fit = listFits[key] { return fit }
+            let catalog = model.catalog
+            rows = catalog.children(of: category.id).map { position in
+                let item = catalog.items[position]
+                return (item.title, item.runningApp != nil ? "running" : item.hint, item.kind == .category, item.hint == "current")
+            }
+        }
+        let g = style.geometry
+        func measure(_ text: String, _ font: NSFont) -> CGFloat { ceil((text as NSString).size(withAttributes: [.font: font]).width) }
+        let inset = 2 * (CGFloat(g.padding) + CGFloat(g.rowInset)) + 4
+        let icon = style.showIcons ? CGFloat(g.iconSize) + max(14, CGFloat(g.iconSize) * 0.8) : 0
+        var widest: CGFloat = 0
+        for row in rows {
+            var w = max(measure(row.title, style.titleFont), measure(row.title, style.selectedTitleFont)) + icon
+            if row.chevron && style.effects.showChevrons { w += style.chevronWidth + 10 }
+            if style.effects.showHints, let hint = row.hint, !hint.isEmpty { w += measure(hint, style.hintFont) + 12 }
+            if row.mark { w += measure("●", style.hintFont) + 10 }
+            widest = max(widest, w)
+        }
+        var needed = widest + inset
+        // The breadcrumb (its label pads the text) and room to type after it.
+        if style.effects.showBreadcrumb, let crumb = crumbText() {
+            let typing = max(measure(style.effects.placeholder, style.searchFont), 120)
+            needed = max(needed, CGFloat(g.padding) + CGFloat(g.rowInset) + measure(crumb, style.breadcrumbFont) + 24 + typing
+                + CGFloat(g.padding) + CGFloat(g.rowInset) / 2)
+        }
+        // Narrow themes (Ondara Dark is 295 points) may grow to at least 520.
+        let cap = max(base, style.wideListWidth, 520)
+        let fit = min(max(base, ceil(needed)), cap)
+        listFits[key] = fit
+        return fit
     }
 
     /// The widest key, and the panel width that fits every keybind row (key → action  note)
@@ -717,6 +795,16 @@ final class Launcher: NSObject, NSTextFieldDelegate {
             refreshWallpapers(path: path, title: item.title)
             return
         }
+        // ↩ on the theme already showing: its next wallpaper, round and round.
+        if secondary == nil, isCurrentDesktopTheme(item), let next = model.catalog.item(Self.nextBackgroundID) {
+            nextWallpaper(next)
+            return
+        }
+        if secondary == nil, let name = Self.ondaraThemeName(item) {
+            hide()
+            applyOndaraTheme(name: name, title: item.title, action: action)
+            return
+        }
         if case .builtin(let name) = action {
             let stays = performBuiltin(name, item: item)
             if keepOpen || stays { refreshMetaSource(); rebuild(); render() } else { hide() }
@@ -728,6 +816,53 @@ final class Launcher: NSObject, NSTextFieldDelegate {
             guard let self, let error else { return }
             self.report(error, screen: screen)
             if case .openApp = action { self.scanApps() }
+        }
+    }
+
+    private static let nextBackgroundID = "cmd:ondara-theme-bg-next"
+    private static let backgroundsID = "appearance/backgrounds"
+
+    /// A Themes row for the desktop theme on screen now: Ondara's, or an
+    /// Omarchy theme that styles every app.
+    private func isCurrentDesktopTheme(_ item: Item) -> Bool {
+        guard item.parent == Categories.themes, item.hint == "current", DesktopThemes.available else { return false }
+        if Self.ondaraThemeName(item) != nil { return true }
+        return item.source == external?.id.rawValue && themesDesktop
+    }
+
+    /// Shows the current theme's next wallpaper and says which it is. The
+    /// launcher stays open so ↩ again goes on to the one after.
+    private func nextWallpaper(_ next: Item) {
+        transientMessage = ("Next wallpaper…", style.muted)
+        render()
+        Executor.run(next.action, title: next.title) { [weak self] error in
+            guard let self else { return }
+            if let error { self.report(error, screen: self.panel.screen); return }
+            // theme-bg-next marks the new one in the Backgrounds list.
+            self.reloadAll(sync: true)
+            let catalog = self.model.catalog
+            let walls = catalog.children(of: Self.backgroundsID).map { catalog.items[$0] }.filter { $0.id != Self.nextBackgroundID && $0.kind != .category }
+            if let n = walls.firstIndex(where: { $0.hint == "current" }) {
+                self.transientMessage = ("Wallpaper \(n + 1) of \(walls.count) · \(walls[n].title)   ↩ next", self.style.muted)
+            } else {
+                self.transientMessage = ("Next wallpaper", self.style.muted)
+            }
+            if self.panel.isVisible { self.render() }
+        }
+    }
+
+    /// Runs `theme-set` for one of Ondara's themes and says how it is going.
+    private func applyOndaraTheme(name: String, title: String, action: Action) {
+        let id = "theme"
+        hud.update(id, title: "Theme", message: "Applying \(title) to every app…", style: style)
+        Executor.run(action, title: title) { [weak self] error in
+            guard let self else { return }
+            if let error { self.report(error, screen: nil, quiet: true) }
+            // The new colors arrive with the reload theme-set's files trigger;
+            // wait a moment so the box is drawn in them.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                self.hud.finish(id, message: error ?? "\(title) applied", error: error != nil, style: self.style)
+            }
         }
     }
 
@@ -748,6 +883,7 @@ final class Launcher: NSObject, NSTextFieldDelegate {
         }
         transientMessage = nil
         wallpaperRefreshStatus = "Checking all Ondara themes…"
+        hud.update("wallpapers", title: title, message: "Checking all Ondara themes…", style: style)
         render()
         let poll = Task { @MainActor [weak self] in
             while !Task.isCancelled {
@@ -755,6 +891,7 @@ final class Launcher: NSObject, NSTextFieldDelegate {
                 guard let self else { return }
                 if let status = readStatus(), status != self.wallpaperRefreshStatus {
                     self.wallpaperRefreshStatus = status
+                    self.hud.update("wallpapers", title: title, message: status, style: self.style)
                     if self.panel.isVisible { self.render() }
                 }
             }
@@ -765,8 +902,9 @@ final class Launcher: NSObject, NSTextFieldDelegate {
             try? FileManager.default.removeItem(at: directory)
             guard let self else { return }
             self.wallpaperRefreshStatus = nil
-            if let error { self.report(error, screen: self.panel.screen) }
-            else { self.show(message: message ?? "Wallpaper refresh complete.", error: false) }
+            self.hud.finish("wallpapers", message: error ?? message ?? "Wallpaper refresh complete.", error: error != nil, style: self.style)
+            if let error { self.report(error, screen: self.panel.screen, quiet: !self.panel.isVisible) }
+            else if self.panel.isVisible { self.show(message: message ?? "Wallpaper refresh complete.", error: false) }
         }
     }
 
@@ -783,10 +921,12 @@ final class Launcher: NSObject, NSTextFieldDelegate {
         }
     }
 
-    func report(_ message: String, screen: NSScreen?) {
+    /// `quiet`: the status box already says so; only logged and kept for diagnostics.
+    func report(_ message: String, screen: NSScreen?, quiet: Bool = false) {
         Log.error(message)
         runFailures.append("\(Date().formatted(date: .omitted, time: .standard))  \(message)")
         if runFailures.count > 20 { runFailures.removeFirst() }
+        if quiet { return }
         if panel.isVisible {
             transientMessage = ("✕ \(message)", style.error)
             render()
@@ -960,9 +1100,18 @@ final class Launcher: NSObject, NSTextFieldDelegate {
         // fetch them now; the theme is applied again when they arrive.
         external.completeForDesktop(id)
         let generation = themeGeneration
+        hud.update("theme", title: "Theme", message: "Applying \(desktop.label) to every app…", style: style)
         DesktopThemes.applyExternal(folder: desktop.folder, name: desktop.name, label: desktop.label) { [weak self] error in
-            guard let self, let error, generation == self.themeGeneration else { return }
-            self.show(message: "\(desktop.label) styles the launcher, but not the other apps: \(error)", error: true)
+            guard let self else { return }
+            // A theme picked since then has the box now.
+            guard generation == self.themeGeneration else { return }
+            guard let error else {
+                self.hud.finish("theme", message: "\(desktop.label) applied", error: false, style: self.style)
+                return
+            }
+            let message = "\(desktop.label) styles the launcher, but not the other apps: \(error)"
+            self.hud.finish("theme", message: message, error: true, style: self.style)
+            if self.panel.isVisible { self.show(message: message, error: true) }
         }
     }
 
@@ -976,9 +1125,13 @@ final class Launcher: NSObject, NSTextFieldDelegate {
     /// already in memory; the active theme is not touched until ↩.
     private func syncPreview() {
         var wanted: (String, Theme)?
-        if panel.isVisible, case .list = model.state.mode, let item = model.selectedItem, let external,
-           item.source == external.id.rawValue, let preview = external.previewTheme(forItem: item.id, base: Launcher.defaultTheme) {
-            wanted = (item.id, preview)
+        if panel.isVisible, case .list = model.state.mode, let item = model.selectedItem {
+            if let external, item.source == external.id.rawValue,
+               let preview = external.previewTheme(forItem: item.id, base: Launcher.defaultTheme) {
+                wanted = (item.id, preview)
+            } else if let preview = ondaraPreview(for: item) {
+                wanted = (item.id, preview)
+            }
         }
         switch (previewing, wanted) {
         case (nil, nil): return
@@ -987,6 +1140,14 @@ final class Launcher: NSObject, NSTextFieldDelegate {
             previewing = wanted.map { (itemID: $0.0, theme: $0.1) }
             restyle()
         }
+    }
+
+    /// An Ondara Themes row's look, when the launcher follows Ondara's desktop
+    /// theme. From colors loaded with the config; nothing is read here.
+    private func ondaraPreview(for item: Item) -> Theme? {
+        guard store.config.theme == "ondara", item.source == "ondara", item.parent == Categories.themes,
+              let name = Self.ondaraThemeName(item) else { return nil }
+        return store.ondaraPreviews[name]
     }
 
     /// Draws `theme` without making it active (snapshots only).

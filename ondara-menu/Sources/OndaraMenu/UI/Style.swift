@@ -40,6 +40,16 @@ struct Style {
     let searchFont: NSFont
     let breadcrumbFont: NSFont
     let footerFont: NSFont
+    /// The status box (`StatusHUD`): a bold line naming the work, then what it is doing.
+    let hudTitleFont: NSFont
+    let hudBodyFont: NSFont
+    let hudWidth: CGFloat = 380
+    let hudPadding: CGFloat = 14
+    /// Distance from the screen's top-right corner, and between stacked lines.
+    let hudMargin: CGFloat = 16
+    let hudLineGap: CGFloat = 8
+    /// How long a finished line stays before the box lets it go.
+    let hudLinger: TimeInterval = 4
 
     /// True when the selected row is filled with the accent (Minimal), so secondary text dims instead of using the hint color.
     let accentFilledSelection: Bool
@@ -92,6 +102,8 @@ struct Style {
         searchFont = Style.font(f.searchFamily ?? f.family, f.searchSize, f.searchWeight)
         breadcrumbFont = Style.font(f.searchFamily ?? f.family, max(f.searchSize - 3, 10), "medium")
         footerFont = Style.font(f.family, max(f.hintSize - 1, 9), "regular")
+        hudTitleFont = Style.font(f.family, max(f.subtitleSize + 1, 12), "semibold")
+        hudBodyFont = Style.font(f.family, max(f.subtitleSize + 1, 12), "regular")
 
         accentFilledSelection = theme.effects.selectionStyle == "fill" && RGBA.contrast(c.selectionBackground, c.background) > 2.5
         chevronWidth = ceil(("›" as NSString).size(withAttributes: [.font: titleFont]).width)

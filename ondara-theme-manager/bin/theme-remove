@@ -32,3 +32,4 @@ trap lock_release_all EXIT
 lock_acquire
 write_menu_commands
 lock_release
+write_menu_previews >/dev/null 2>&1 || true

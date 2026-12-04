@@ -7,6 +7,9 @@ final class ConfigStore {
     private(set) var config = AppConfig()
     private(set) var themeSources = BuiltinThemes.sources
     private(set) var userItems: [Item] = []
+    /// Ondara's desktop themes in the launcher's colors, by theme name, so a
+    /// Themes row can show its look while selected without reading anything.
+    private(set) var ondaraPreviews: [String: Theme] = [:]
     private(set) var diagnostics: [Diagnostic] = []
     private var hasValidConfig = false
     private static let maxThemeFileBytes = 256 * 1024
@@ -36,6 +39,7 @@ final class ConfigStore {
         if config.ondara.mode != "off" {
             paths.append((Paths.expand(config.ondara.themeFile) as NSString).deletingLastPathComponent)
             paths.append(Paths.expand(config.ondara.commandsDirectory))
+            paths.append(Paths.expand(config.ondara.previewsDirectory))
         }
         paths += config.commandDirectories.map(Paths.expand)
         return paths
@@ -76,6 +80,7 @@ final class ConfigStore {
             }
         }
         themeSources = themes
+        ondaraPreviews = config.ondara.mode == "off" ? [:] : loadOndaraPreviews(base: themes)
 
         // Commands: config.toml, the commands folder, extra folders, then Ondara's.
         var items: [Item] = []
@@ -95,6 +100,23 @@ final class ConfigStore {
         }
         userItems = items
         diagnostics = diags
+    }
+
+    /// The theme manager writes one file per desktop theme. Like Ondara's
+    /// current theme file, each inherits from Ondara Dark unless it says otherwise.
+    private func loadOndaraPreviews(base: [String: ThemeSource]) -> [String: Theme] {
+        var out: [String: Theme] = [:]
+        for (path, name) in tomlFiles(in: Paths.expand(config.ondara.previewsDirectory)) {
+            var info = stat()
+            guard stat(path, &info) == 0, info.st_size <= Self.maxThemeFileBytes,
+                  let text = try? String(contentsOfFile: path, encoding: .utf8) else { continue }
+            let id = "ondara-preview:\(name)"
+            let body = text.contains("extends") ? text : "extends = \"ondara-dark\"\n" + text
+            var sources = base
+            sources[id] = ThemeSource(id: id, text: body, file: path, builtin: false)
+            if let theme = ThemeLoader.resolve(id, sources: sources).0 { out[name] = theme }
+        }
+        return out
     }
 
     func tomlFiles(in dir: String) -> [(String, String)] {
