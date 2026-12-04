@@ -15,7 +15,7 @@ name="$(current_name)" || die "theme-bg-next: no theme set yet"
 
 trap lock_release_all EXIT
 lock_acquire
-set_background "$name"
+set_background "$name" next
 write_menu_commands
 lock_release
 readlink "$BG_LINK"

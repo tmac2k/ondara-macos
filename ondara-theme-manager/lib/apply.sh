@@ -170,12 +170,10 @@ show_background() {
     fi
 }
 
-# Moves to the next wallpaper of theme $1, wrapping around to the first; the
-# one its colors.toml names (else the first) when the current wallpaper is not
-# one of the theme's. Images are used where they are rather than copied, so
-# each keeps a path macOS can rely on.
+# Shows the theme's default wallpaper. With "next", advances through its
+# wallpapers in file name order when one of them is already showing.
 set_background() {
-    local name="$1" list current next="" first="" found=0 take=0 file start
+    local name="$1" list current="" next="" first="" found=0 take=0 file start
     list="$(theme_backgrounds "$name")"
     if [[ -z "$list" ]]; then
         # No wallpapers of its own: one drawn from its colors, so a new theme
@@ -183,14 +181,15 @@ set_background() {
         if file="$(generated_background "$name")"; then show_background "$file"; else rm -f -- "$BG_LINK"; fi
         return 0
     fi
-    current="$(readlink "$BG_LINK" 2>/dev/null || true)"
+    if [[ "${2:-}" == next ]]; then
+        current="$(readlink "$BG_LINK" 2>/dev/null || true)"
+    fi
     while IFS= read -r file; do
         [[ -n "$first" ]] || first="$file"
         if ((take)); then next="$file"; break; fi
         [[ "$file" == "$current" ]] && { found=1; take=1; }
     done <<<"$list"
     if ((!found)); then
-        # Not one of this theme's: start where its colors.toml says.
         start="$(theme_wallpaper "$name")"
         if [[ -n "$start" ]]; then
             while IFS= read -r file; do [[ "${file##*/}" == "$start" ]] && { first="$file"; break; }; done <<<"$list"
@@ -291,11 +290,11 @@ write_menu_commands() {
 }
 
 # Thumbnails for the pickers: ~/.cache/ondara/theme-selector/previews/<name>.<ext>,
-# symlinks to each theme's preview image, else its first wallpaper. Rebuilt
-# only when a theme folder has changed since.
+# symlinks to each theme's preview image, else its default wallpaper.
 warm_previews() {
     local stamp name image dir ext start
-    stamp="$(stat -f '%m' "$BUILTIN_THEMES" "$BUILTIN_THEMES"/*/ "$USER_THEMES" "$USER_THEMES"/*/ "$USER_BACKGROUNDS" 2>/dev/null | tr '\n' ' ')"
+    stamp="$({ stat -f '%m' "$WALLPAPER_DEFAULTS" "$BUILTIN_THEMES" "$BUILTIN_THEMES"/*/ \
+        "$USER_THEMES" "$USER_THEMES"/*/ "$USER_BACKGROUNDS" 2>/dev/null || true; } | tr '\n' ' ')"
     [[ "$stamp" != "$(cat "$PREVIEWS/.stamp" 2>/dev/null)" ]] || return 0
     rm -rf -- "$PREVIEWS"
     mkdir -p "$PREVIEWS"

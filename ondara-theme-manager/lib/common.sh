@@ -6,6 +6,7 @@
 # ~/.local/share/ondara/theme-manager, with the commands linked from ~/.local/bin.
 ONDARA_THEME_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LIB="$ONDARA_THEME_ROOT/lib"
+WALLPAPER_DEFAULTS="$LIB/wallpaper-defaults.tsv"
 BUILTIN_TEMPLATES="$ONDARA_THEME_ROOT/themed"
 # The built-in themes and the templates every platform shares come from
 # ondara-themes: installed, install.sh copies them in as themes/ and
@@ -185,21 +186,27 @@ images_in() {
     done | LC_ALL=C sort -t $'\t' -k1,1 -k2,2 | cut -f2
 }
 
+# Prefer the user's wallpaper setting, then Ondara macOS's default, then the
+# default from the shared themes. When none is set, callers use the first image.
+theme_wallpaper() {
+    local builtin="$BUILTIN_THEMES/$1" user_palette="$USER_THEMES/$1/colors.toml" value
+    local pattern='s/^[[:space:]]*wallpaper[[:space:]]*=[[:space:]]*"\([^"/]*\)".*/\1/p'
+    if [[ -f "$user_palette" ]]; then
+        value="$(sed -n "$pattern" "$user_palette" | head -n 1)"
+        if [[ -n "$value" ]]; then printf '%s' "$value"; return 0; fi
+    fi
+    if [[ -f "$WALLPAPER_DEFAULTS" ]]; then
+        value="$(awk -F '\t' -v theme="$1" '$1 == theme { print $2; exit }' "$WALLPAPER_DEFAULTS")"
+        if [[ -n "$value" && -f "$builtin/backgrounds/$value" ]]; then printf '%s' "$value"; return 0; fi
+    fi
+    if [[ -f "$builtin/colors.toml" ]]; then
+        sed -n "$pattern" "$builtin/colors.toml" | head -n 1
+    fi
+}
+
 # The wallpapers of a theme: its own backgrounds/ and your folder for it. A
 # built-in image is used where it is installed, a user image where you keep
 # it, so macOS always gets a path that stays put.
-# The file name of the wallpaper theme $1 starts on (colors.toml's wallpaper
-# key; yours overrides the built-in one), or nothing.
-theme_wallpaper() {
-    local dir value=""
-    for dir in "$USER_THEMES/$1" "$BUILTIN_THEMES/$1"; do
-        [[ -f "$dir/colors.toml" ]] || continue
-        value="$(sed -n 's/^[[:space:]]*wallpaper[[:space:]]*=[[:space:]]*"\([^"/]*\)".*/\1/p' "$dir/colors.toml" | head -n 1)"
-        [[ -z "$value" ]] || break
-    done
-    printf '%s' "$value"
-}
-
 theme_backgrounds() {
     local name="$1" list="" file base dir
     # An external theme's wallpapers are used where its provider keeps them.

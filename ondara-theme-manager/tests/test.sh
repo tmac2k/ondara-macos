@@ -65,15 +65,32 @@ check "prints the display name" has "$WORK/out" "Theme: Catppuccin"
 check "current/theme.name" same "$(cat "$CUR/theme.name")" catppuccin
 check "Ghostty colors" has "$THEME/ghostty.conf" "background = #1e1e2e"
 check "dark mode" same "$(key "$THEME" mode)" dark
-check "wallpaper is the theme's first" same "$(bg)" 0-glow.png
+check "wallpaper is Lowpoly Stargazing Cat" same "$(bg)" 6-lowpoly-stargazing-cat.jpg
 check "takes about a second at most ($elapsed s)" [ "$elapsed" -le 1 ]
+
+echo "Built-in wallpaper defaults"
+while read -r theme wallpaper; do
+    "$BIN/theme-set" "$theme" >/dev/null
+    check "$theme selects $wallpaper" same "$(readlink "$CUR/background")" "$THEMES/$theme/backgrounds/$wallpaper"
+done <<'EOF'
+dracula 5-moonlit-castle.jpg
+everforest 6-lowpoly-forest-waterfall.jpg
+flexoki-light 5-ink-hills.jpg
+github-dark 5-nebula.jpg
+gruvbox 6-lowpoly-bear-ridge.jpg
+kanagawa 5-dusk-wave.jpg
+night-shift cinematic-teal-lobby-wallpaper.png
+rose-pine 6-lowpoly-dawn-pines.jpg
+tokyo-night 6-lowpoly-pagoda-moon.jpg
+tokyo-night-day 5-rooftop-morning.jpg
+EOF
 
 echo "2. theme-set catppuccin-latte flips to light"
 "$BIN/theme-set" "Catppuccin Latte" >/dev/null
 check "light mode" same "$(key "$THEME" mode)" light
 check "Ghostty colors" has "$THEME/ghostty.conf" "background = #eff1f5"
 check "the launcher goes light" has "$THEME/ondara-menu.toml" 'appearance = "light"'
-check "wallpaper" same "$(readlink "$CUR/background")" "$THEMES/catppuccin-latte/backgrounds/0-glow.png"
+check "wallpaper is Lowpoly Hill Village" same "$(readlink "$CUR/background")" "$THEMES/catppuccin-latte/backgrounds/6-lowpoly-hill-village.jpg"
 
 "$BIN/theme-set" sora >/dev/null
 check "a theme starts on the wallpaper its colors.toml names" same "$(bg)" 0-sora-sky.png
@@ -84,19 +101,23 @@ check "  but wraps from its last to its first, not back to that one" same "$(bg)
 "$BIN/theme-set" "Catppuccin Latte" >/dev/null
 
 echo "3. theme-bg-next cycles and wraps"
-"$BIN/theme-bg-next" >/dev/null; check "second" same "$(bg)" 1-horizon.png
-"$BIN/theme-bg-next" >/dev/null; check "third" same "$(bg)" 2-drift.png
-"$BIN/theme-bg-next" >/dev/null; check "fourth" same "$(bg)" 6-lowpoly-hill-village.jpg
-"$BIN/theme-bg-next" >/dev/null; check "fifth" same "$(bg)" 7-cyber-robot.jpg
+"$BIN/theme-bg-next" >/dev/null; check "advances from the default" same "$(bg)" 7-cyber-robot.jpg
+"$BIN/theme-set" "Catppuccin Latte" >/dev/null
+check "reselecting the active theme restores its default" same "$(bg)" 6-lowpoly-hill-village.jpg
 latte_bgs="$(find "$THEMES/catppuccin-latte/backgrounds" -maxdepth 1 -type f \( -name '*.png' -o -name '*.jpg' -o -name '*.jpeg' \) -exec basename {} \; | LC_ALL=C sort)"
 "$BIN/theme-bg-set" "$THEMES/catppuccin-latte/backgrounds/$(tail -n 1 <<<"$latte_bgs")"
 "$BIN/theme-bg-next" >/dev/null; check "back to the first" same "$(bg)" "$(head -n 1 <<<"$latte_bgs")"
+"$BIN/theme-bg-next" >/dev/null; check "second" same "$(bg)" 1-horizon.png
+"$BIN/theme-bg-next" >/dev/null; check "third" same "$(bg)" 2-drift.png
+"$BIN/theme-bg-next" >/dev/null; check "fourth" same "$(bg)" 6-lowpoly-hill-village.jpg
 check "theme-bg-set takes any image" "$BIN/theme-bg-set" "$THEMES/gruvbox/backgrounds/1-horizon.png"
 check "  and points current/background at it" same "$(readlink "$CUR/background")" "$THEMES/gruvbox/backgrounds/1-horizon.png"
+"$BIN/theme-bg-next" >/dev/null
+check "cycling from another theme's image starts at the default" same "$(bg)" 6-lowpoly-hill-village.jpg
 
 echo "4. your ghostty.conf in a theme wins, and theme-refresh keeps the wallpaper"
 "$BIN/theme-set" catppuccin >/dev/null
-"$BIN/theme-bg-next" >/dev/null
+"$BIN/theme-bg-set" "$THEMES/catppuccin/backgrounds/1-horizon.png"
 mkdir -p "$HOME/.config/ondara/themes/catppuccin"
 printf '%s\n' "$HOME/.config/ondara/themes/catppuccin" >"$HOME/.config/ondara/trusted-themes"
 printf 'background = #123456\n' >"$HOME/.config/ondara/themes/catppuccin/ghostty.conf"
@@ -104,6 +125,11 @@ printf 'background = #123456\n' >"$HOME/.config/ondara/themes/catppuccin/ghostty
 check "Ghostty uses it" same "$(cat "$THEME/ghostty.conf")" "background = #123456"
 check "wallpaper unchanged" same "$(bg)" 1-horizon.png
 check "the other files are still the built-in theme's" has "$THEME/ondara-menu.toml" 'background = "#1e1e2e"'
+cat "$THEMES/catppuccin/colors.toml" >"$HOME/.config/ondara/themes/catppuccin/colors.toml"
+printf 'wallpaper = "2-drift.png"\n' >>"$HOME/.config/ondara/themes/catppuccin/colors.toml"
+"$BIN/theme-set" catppuccin >/dev/null
+check "your wallpaper setting overrides the default" same "$(bg)" 2-drift.png
+rm "$HOME/.config/ondara/themes/catppuccin/colors.toml"
 
 echo "5. your template overrides the built-in one for every theme"
 mkdir -p "$HOME/.config/ondara/themed"

@@ -102,8 +102,8 @@ A theme is a folder named in kebab-case; the display name comes from it
 (`rose-pine` is "Rose Pine"; a word with a digit in it is kept as is).
 
 - `colors.toml`: the palette, the single source of truth (below).
-- `backgrounds/`: wallpapers, used in file name order, so `0-road.jpg`, `1-sea.jpg`.
-- `preview.png`: the picker's thumbnail; the first wallpaper otherwise.
+- `backgrounds/` holds the wallpapers. Selecting the theme loads its default, which you can set with `wallpaper` in `colors.toml`. Next Background cycles in file name order.
+- `preview.png` is the picker's thumbnail. The default wallpaper is used when there's no preview.
 - Any generated file, written by hand (`ghostty.conf`, `btop.theme`, ...): it
   wins over the template.
 - `neovim.lua`: a LazyVim spec that names a colorscheme plugin.
