@@ -75,6 +75,12 @@ while IFS=$'\t' read -r size sha theme filename url; do
     bundled="$BUILTIN_THEMES/$theme/backgrounds/$filename"
     target="$DOWNLOADED_BACKGROUNDS/$theme/$filename"
     [[ ! -e "$bundled" && ! -e "$target" && ! -L "$target" ]] || continue
+    # A theme's starting wallpaper is named 0-0_<name> (ondara-themes 0.5.0):
+    # an install that has it under its old name has it already.
+    if [[ "$filename" == 0-0_* ]]; then
+        old="${filename#0-0_}"
+        [[ ! -e "$BUILTIN_THEMES/$theme/backgrounds/$old" && ! -e "$DOWNLOADED_BACKGROUNDS/$theme/$old" ]] || continue
+    fi
     count=$((count + 1))
     printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$count" "$size" "$sha" "$theme" "$filename" "$url" >>"$work/pending"
 done <"$work/list"

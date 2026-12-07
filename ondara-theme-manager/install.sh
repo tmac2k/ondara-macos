@@ -153,6 +153,17 @@ if ! ((DRY_RUN)); then
     if [[ -d "$USER_BACKGROUNDS/glacier" && ! -e "$USER_BACKGROUNDS/sora" ]]; then
         mv "$USER_BACKGROUNDS/glacier" "$USER_BACKGROUNDS/sora"
     fi
+    # Each theme's starting wallpaper is now named 0-0_<name> (ondara-themes
+    # 0.5.0). A copy Refresh Wallpapers downloaded under the old name takes the
+    # new one, rather than showing up twice.
+    for new in "$BUILTIN_THEMES"/*/backgrounds/0-0_*; do
+        [[ -f "$new" ]] || continue
+        theme="${new%/backgrounds/*}"; theme="${theme##*/}"
+        old="$DOWNLOADED_BACKGROUNDS/$theme/${new##*/0-0_}"
+        if [[ -f "$old" && ! -e "$DOWNLOADED_BACKGROUNDS/$theme/${new##*/}" ]]; then
+            mv "$old" "$DOWNLOADED_BACKGROUNDS/$theme/${new##*/}"
+        fi
+    done
 fi
 
 first="$DEFAULT_THEME"

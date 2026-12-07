@@ -249,11 +249,13 @@ run_hooks() {
 # TOML string contents: backslashes and quotes escaped.
 toml_escape() { local s="${1//\\/\\\\}"; printf '%s' "${s//\"/\\\"}"; }
 
-# "0-winding-road.jpg" -> "Winding Road".
+# "0-winding-road.jpg" -> "Winding Road". A theme's starting wallpaper carries
+# a 0-0_ prefix (ondara-themes sorts it first that way), which is dropped:
+# "0-0_5-dusk-wave.jpg" -> "Dusk Wave".
 background_title() {
     local base="${1##*/}"
     base="${base%.*}"
-    base="$(printf '%s' "$base" | sed -e 's/^[0-9][0-9]*[-_ ]//' -e 's/[-_]/ /g')"
+    base="$(printf '%s' "$base" | sed -e 's/^0-0_//' -e 's/^[0-9][0-9]*[-_ ]//' -e 's/[-_]/ /g')"
     display_name "${base// /-}"
 }
 

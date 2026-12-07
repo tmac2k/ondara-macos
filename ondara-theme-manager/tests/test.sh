@@ -74,17 +74,19 @@ while read -r theme wallpaper; do
     "$BIN/theme-set" "$theme" >/dev/null
     check "$theme selects $wallpaper" same "$(readlink "$CUR/background")" "$THEMES/$theme/backgrounds/$wallpaper"
 done <<'EOF'
-dracula 5-moonlit-castle.jpg
+dracula 0-0_5-moonlit-castle.jpg
 everforest 6-lowpoly-forest-waterfall.jpg
 flexoki-light 5-ink-hills.jpg
 github-dark 5-nebula.jpg
 gruvbox 6-lowpoly-bear-ridge.jpg
-kanagawa 5-dusk-wave.jpg
+kanagawa 0-0_5-dusk-wave.jpg
 night-shift cinematic-teal-lobby-wallpaper.png
-rose-pine 6-lowpoly-dawn-pines.jpg
+rose-pine 0-0_6-lowpoly-dawn-pines.jpg
 tokyo-night 6-lowpoly-pagoda-moon.jpg
-tokyo-night-day 5-rooftop-morning.jpg
+tokyo-night-day 0-0_5-rooftop-morning.jpg
 EOF
+"$BIN/theme-set" kanagawa >/dev/null
+check "the menu names a 0-0_ starting wallpaper without its prefix" has "$HOME/.config/ondara/menu/commands/themes.toml" 'title = "Dusk Wave"'
 
 echo "2. theme-set catppuccin-latte flips to light"
 "$BIN/theme-set" "Catppuccin Latte" >/dev/null
@@ -94,7 +96,7 @@ check "the launcher goes light" has "$THEME/ondara-menu.toml" 'appearance = "lig
 check "wallpaper is Lowpoly Hill Village" same "$(readlink "$CUR/background")" "$THEMES/catppuccin-latte/backgrounds/6-lowpoly-hill-village.jpg"
 
 "$BIN/theme-set" sora >/dev/null
-check "a theme starts on the wallpaper its colors.toml names" same "$(bg)" 0-sora-sky.png
+check "a theme starts on the wallpaper its colors.toml names" same "$(bg)" 0-0_1-glow.png
 sora_bgs="$(find "$THEMES/sora/backgrounds" -maxdepth 1 -type f \( -name '*.png' -o -name '*.jpg' -o -name '*.jpeg' \) -exec basename {} \; | LC_ALL=C sort)"
 "$BIN/theme-bg-set" "$THEMES/sora/backgrounds/$(tail -n 1 <<<"$sora_bgs")"
 "$BIN/theme-bg-next" >/dev/null
@@ -108,9 +110,9 @@ check "reselecting the active theme restores its default" same "$(bg)" 6-lowpoly
 latte_bgs="$(find "$THEMES/catppuccin-latte/backgrounds" -maxdepth 1 -type f \( -name '*.png' -o -name '*.jpg' -o -name '*.jpeg' \) -exec basename {} \; | LC_ALL=C sort)"
 "$BIN/theme-bg-set" "$THEMES/catppuccin-latte/backgrounds/$(tail -n 1 <<<"$latte_bgs")"
 "$BIN/theme-bg-next" >/dev/null; check "back to the first" same "$(bg)" "$(head -n 1 <<<"$latte_bgs")"
-"$BIN/theme-bg-next" >/dev/null; check "second" same "$(bg)" 1-horizon.png
-"$BIN/theme-bg-next" >/dev/null; check "third" same "$(bg)" 2-drift.png
-"$BIN/theme-bg-next" >/dev/null; check "fourth" same "$(bg)" 6-lowpoly-hill-village.jpg
+"$BIN/theme-bg-next" >/dev/null; check "second" same "$(bg)" "$(sed -n 2p <<<"$latte_bgs")"
+"$BIN/theme-bg-next" >/dev/null; check "third" same "$(bg)" "$(sed -n 3p <<<"$latte_bgs")"
+"$BIN/theme-bg-next" >/dev/null; check "fourth" same "$(bg)" "$(sed -n 4p <<<"$latte_bgs")"
 check "theme-bg-set takes any image" "$BIN/theme-bg-set" "$THEMES/gruvbox/backgrounds/1-horizon.png"
 check "  and points current/background at it" same "$(readlink "$CUR/background")" "$THEMES/gruvbox/backgrounds/1-horizon.png"
 "$BIN/theme-bg-next" >/dev/null
@@ -126,7 +128,7 @@ printf 'background = #123456\n' >"$HOME/.config/ondara/themes/catppuccin/ghostty
 check "Ghostty uses it" same "$(cat "$THEME/ghostty.conf")" "background = #123456"
 check "wallpaper unchanged" same "$(bg)" 1-horizon.png
 check "the other files are still the built-in theme's" has "$THEME/ondara-menu.toml" 'background = "#1e1e2e"'
-cat "$THEMES/catppuccin/colors.toml" >"$HOME/.config/ondara/themes/catppuccin/colors.toml"
+grep -v '^wallpaper' "$THEMES/catppuccin/colors.toml" >"$HOME/.config/ondara/themes/catppuccin/colors.toml"
 printf 'wallpaper = "2-drift.png"\n' >>"$HOME/.config/ondara/themes/catppuccin/colors.toml"
 "$BIN/theme-set" catppuccin >/dev/null
 check "your wallpaper setting overrides the default" same "$(bg)" 2-drift.png
@@ -644,6 +646,9 @@ new_entry() {
     printf ','
     new_entry 'themes/neon/neovim.lua' "$fixture/New View.png"
     printf ','
+    # A starting wallpaper renamed 0-0_<name> is one this install has already.
+    new_entry 'themes/gruvbox/backgrounds/0-0_1-horizon.png' "$THEMES/gruvbox/backgrounds/1-horizon.png"
+    printf ','
     # Formats other than PNG, JPEG, and WebP are not downloaded.
     new_entry 'themes/neon/backgrounds/Anim.gif' "$fixture/New View.png"
     printf ']}\n'
@@ -707,6 +712,7 @@ check "downloaded image matches the source" cmp -s "$fixture/New Glow.png" "$dow
 check "lists and downloads at the newest release's commit" bash -c "! grep -vE '$release_sha|/tags[?]' '$fixture/urls'"
 check "never reads a branch" lacks "$fixture/urls" "/main"
 check "skips formats other than PNG, JPEG, and WebP" [ ! -e "$downloaded/neon/Anim.gif" ]
+check "skips a 0-0_ starting wallpaper it has under its old name" [ ! -e "$downloaded/gruvbox/0-0_1-horizon.png" ]
 printf '[{"name":"nightly","commit":{"sha":"%s"}}]\n' "$release_sha" >"$fixture/tags.json.only-nightly"
 mv "$fixture/tags.json" "$fixture/tags.json.real"; mv "$fixture/tags.json.only-nightly" "$fixture/tags.json"
 if run_refresh >"$WORK/out" 2>"$WORK/err"; then check "no release tag: refuses" false
