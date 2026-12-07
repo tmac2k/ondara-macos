@@ -51,7 +51,7 @@ fresh() {
     export ONDARA_STARSHIP_SEARCH="$STUB" PATH="$WORK/stub:/usr/bin:/bin:/usr/sbin:/sbin"
     unset ZDOTDIR XDG_CONFIG_HOME
     rm -f "$WORK/inits"
-    "$BIN/theme-set" catppuccin >/dev/null 2>&1
+    "$BIN/theme-set" lavender-dusk >/dev/null 2>&1
 }
 SS="starship"   # for readability below
 TOML() { printf '%s' "$HOME/.config/ondara/starship/starship.toml"; }
@@ -102,8 +102,8 @@ check "  none without colors" lacks "$WORK/list" "no prompt colors"
     done
 ) >"$WORK/gen.out" 2>&1
 check "  nerd and plain configs for all 7 validate, byte-identical on a rerun" [ ! -s "$WORK/gen.out" ]
-check "  plain has no Nerd Font symbols" bash -c "! LC_ALL=C grep -q \$'\\xee' '$WORK/gen-catppuccin-plain.toml'"
-check "  nerd has the branch symbol" bash -c "LC_ALL=C grep -q \$'\\xee\\x82\\xa0' '$WORK/gen-catppuccin-nerd.toml'"
+check "  plain has no Nerd Font symbols" bash -c "! LC_ALL=C grep -q \$'\\xee' '$WORK/gen-lavender-dusk-plain.toml'"
+check "  nerd has the branch symbol" bash -c "LC_ALL=C grep -q \$'\\xee\\x82\\xa0' '$WORK/gen-lavender-dusk-nerd.toml'"
 if [[ -n "$PY" ]] && "$PY" -c 'import tomllib' 2>/dev/null; then
     check "  python's tomllib parses all 14" "$PY" - "$WORK" "${ONDARA_STARSHIP_SCHEMA:-}" <<'EOF'
 import glob, json, sys, tomllib
@@ -140,7 +140,7 @@ git clone -q "$repo" "$HOME/.config/ondara/themes/sneaky"
 "$BIN/theme-set" sneaky >/dev/null 2>"$WORK/err"
 check "its starship-palette.toml is reported as ignored" has "$WORK/err" "starship-palette.toml"
 check "  the palette comes from its colors" bash -c "! grep -q custom '$HOME/.config/ondara/current/theme/starship-palette.toml'"
-"$BIN/theme-set" catppuccin >/dev/null 2>&1
+"$BIN/theme-set" lavender-dusk >/dev/null 2>&1
 
 echo "Status: not installed, installed, enabled, needs attention"
 fresh states
@@ -161,7 +161,7 @@ check "  your lines stay first, as they were" same "$(head -n 2 "$HOME/.zshrc")"
 check "  a backup of the old .zshrc" cmp -s "$HOME"/.zshrc.ondara-backup.* "$WORK/zshrc.orig"
 check "  matching is on" same "$(sed -n 's/^match = //p' "$HOME/.config/ondara/starship/settings.conf")" on
 check "  icons plain without a Nerd Font" same "$(sed -n 's/^icons = //p' "$HOME/.config/ondara/starship/settings.conf")" plain
-check "  the config is Catppuccin's" has "$(TOML)" "theme=catppuccin"
+check "  the config is Lavender Dusk's" has "$(TOML)" "theme=lavender-dusk"
 check "  status: on" bash -c "'$BIN/theme-starship' status | grep -q 'on for zsh'"
 check "  .zshrc and init.zsh are valid zsh" zsh -n "$HOME/.zshrc" "$HOME/.config/ondara/starship/init.zsh"
 check "  zsh points STARSHIP_CONFIG at it and starts Starship" same "$(zsh_run)" "$(TOML)|STAR> "
@@ -179,18 +179,18 @@ check "enabling again adds nothing" same "$(count "$HOME/.zshrc" ">>> ondara sta
 check "  and makes no second backup" same "$(ls -A "$HOME" | grep -c ondara-backup)" 1
 
 echo "Matching the Ondara theme, and keeping your own choice"
-"$BIN/theme-set" gruvbox >/dev/null 2>&1
-check "theme-set gruvbox: the prompt follows" has "$(TOML)" "theme=gruvbox"
-"$BIN/theme-starship" set rose-pine >/dev/null
-check "theme-starship set rose-pine" has "$(TOML)" "theme=rose-pine"
+"$BIN/theme-set" ember >/dev/null 2>&1
+check "theme-set ember: the prompt follows" has "$(TOML)" "theme=ember"
+"$BIN/theme-starship" set petal >/dev/null
+check "theme-starship set petal" has "$(TOML)" "theme=petal"
 check "  turns matching off" same "$(sed -n 's/^match = //p' "$HOME/.config/ondara/starship/settings.conf")" off
-"$BIN/theme-set" catppuccin >/dev/null 2>&1
-check "  theme-set catppuccin keeps rose-pine" has "$(TOML)" "theme=rose-pine"
+"$BIN/theme-set" lavender-dusk >/dev/null 2>&1
+check "  theme-set lavender-dusk keeps petal" has "$(TOML)" "theme=petal"
 "$BIN/theme-starship" match on >/dev/null
-check "match on: catppuccin again" has "$(TOML)" "theme=catppuccin"
+check "match on: lavender-dusk again" has "$(TOML)" "theme=lavender-dusk"
 "$BIN/theme-starship" match off >/dev/null
-"$BIN/theme-set" catppuccin >/dev/null 2>&1
-check "match off keeps what showed (rose-pine was the saved choice)" has "$(TOML)" "theme=rose-pine"
+"$BIN/theme-set" lavender-dusk >/dev/null 2>&1
+check "match off keeps what showed (petal was the saved choice)" has "$(TOML)" "theme=petal"
 "$BIN/theme-starship" match on >/dev/null
 "$BIN/theme-starship" icons nerd >/dev/null
 check "icons nerd" has "$(TOML)" "icons=nerd"
@@ -199,7 +199,7 @@ check "icons nerd" has "$(TOML)" "icons=nerd"
 echo "Previews change nothing"
 snapshot >"$WORK/before"
 "$BIN/theme-starship" preview --all >"$WORK/preview" 2>&1
-"$BIN/theme-starship" preview gruvbox >/dev/null 2>&1
+"$BIN/theme-starship" preview ember >/dev/null 2>&1
 snapshot >"$WORK/after"
 check "no file under HOME changed" cmp -s "$WORK/before" "$WORK/after"
 check "  every theme previewed" same "$(grep -c 'simulated preview' "$WORK/preview")" 33
@@ -210,7 +210,7 @@ check "  the preview's colors are the config's" has "$WORK/preview-current" "38;
 
 echo "Rollback: a config that fails to validate never replaces the working one"
 cp "$(TOML)" "$WORK/good.toml"
-STUB_WARN=1 "$BIN/theme-starship" set gruvbox >/dev/null 2>"$WORK/err"; st=$?
+STUB_WARN=1 "$BIN/theme-starship" set ember >/dev/null 2>"$WORK/err"; st=$?
 check "Starship's own warning fails it (exit $st)" [ "$st" -ne 0 ]
 check "  the message says so" has "$WORK/err" "kept the previous prompt config"
 check "  the old config is untouched" cmp -s "$(TOML)" "$WORK/good.toml"
@@ -221,11 +221,11 @@ printf 'text = "#ffffff"\n' >"$HOME/.config/ondara/themes/broken/starship-palett
 "$BIN/theme-starship" set broken >/dev/null 2>&1; st=$?
 check "a theme's own palette missing roles fails too" [ "$st" -ne 0 ]
 check "  and the old config stays" cmp -s "$(TOML)" "$WORK/good.toml"
-STUB_WARN=1 "$BIN/theme-set" gruvbox >/dev/null 2>"$WORK/err"
+STUB_WARN=1 "$BIN/theme-set" ember >/dev/null 2>"$WORK/err"
 check "a failing theme-set reports it, with the retry" has "$WORK/err" "retry with theme-starship apply"
 check "  the other apps' files still switch" has "$HOME/.config/ondara/current/theme/ghostty.conf" "#282828"
 "$BIN/theme-starship" match on >/dev/null 2>&1
-check "theme-starship apply retries" bash -c "'$BIN/theme-starship' apply >/dev/null && grep -q theme=gruvbox '$(TOML)'"
+check "theme-starship apply retries" bash -c "'$BIN/theme-starship' apply >/dev/null && grep -q theme=ember '$(TOML)'"
 
 echo "Needs attention, and recovery"
 mv "$HOME/.config/ondara/starship/starship.toml" "$WORK/moved.toml"
@@ -337,7 +337,7 @@ printf 'export C=3\n' >"$HOME/.zshrc"
 check "enable works" has "$HOME/.zshrc" ">>> ondara starship"
 check "  zsh finds the config" same "$(zsh_run)" "$(TOML)|STAR> "
 export ONDARA_CONFIG_DIR="$WORK/outside \$HOME 'q'"
-"$BIN/theme-set" catppuccin >/dev/null 2>&1
+"$BIN/theme-set" lavender-dusk >/dev/null 2>&1
 printf '' >"$HOME/.zshrc"
 "$BIN/theme-starship" disable >/dev/null 2>&1
 "$BIN/theme-starship" enable >/dev/null 2>&1

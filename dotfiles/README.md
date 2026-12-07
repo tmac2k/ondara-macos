@@ -13,7 +13,7 @@ Config files, one folder per tool.
 Colors are not in these files. Ghostty reads
 them from the current Ondara theme in `~/.config/ondara/current/theme/`,
 which [ondara-theme-manager](../ondara-theme-manager/README.md) installs and
-switches (`theme-set gruvbox`). It also themes btop and Ondara Menu. Neon is its default theme.
+switches (`theme-set ember`). It also themes btop and Ondara Menu. Neon is its default theme.
 
 `install.sh` copies each file into place, backing up any different file it
 replaces, and records what it did in

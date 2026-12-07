@@ -1,7 +1,7 @@
 #!/bin/bash
 # Installs the theme manager: the theme-* commands in ~/.local/bin, the
-# built-in themes from ondara-themes (Neon, Catppuccin, Catppuccin Latte,
-# Gruvbox, Rosé Pine, Sora, and the rest), and the wiring that makes each app follow the current theme:
+# built-in themes from ondara-themes (Neon, Lavender Dusk, Lavender Dawn,
+# Ember, Petal, Sora, and the rest), and the wiring that makes each app follow the current theme:
 #   Ghostty             a line in its config that reads the theme's colors
 #   Ondara Menu         its theme set to "ondara", plus a Desktop Themes list
 #   OmniWM              its focus border colors in settings.luau (ondara-omniwm)
@@ -145,14 +145,52 @@ fi
 
 # --- the first theme -----------------------------------------------------------
 
-# Glacier is now Sora: your choice of it, and wallpapers you added, move over.
-if ! ((DRY_RUN)); then
-    for file in "$NAME_FILE" "$NATIVE_FILE"; do
-        if [[ -f "$file" && "$(head -n 1 "$file")" == glacier ]]; then echo sora >"$file"; fi
+# Renamed themes (old:new). Glacier is now Sora, and ondara-themes 0.7.0 gave
+# the themes named after a palette names of their own (Nord is Fjord). Your
+# choice of one, the prompt theme you picked, your changes to it, and
+# wallpapers you added or Refresh Wallpapers downloaded move over, and a
+# wallpaper named for its theme (nord-01-geometric.jpg) takes the new name.
+RENAMED_THEMES="glacier:sora catppuccin:lavender-dusk catppuccin-latte:lavender-dawn
+everforest:mossbank everforest-light:mossbank-light flexoki-light:parchment
+gruvbox:ember gruvbox-light:ember-light hackerman:mainframe kanagawa:ukiyo
+kanagawa-lotus:ukiyo-day nord:fjord rose-pine:petal tokyo-night:shibuya
+tokyo-night-day:shibuya-day white:chalk"
+
+# Moves <dir>/<old> to <dir>/<new> (unless <new> is there already), then
+# renames the wallpapers in it named for the old theme: <old>-NN-… and
+# 0-0_<old>-NN-…, so catppuccin-latte-01-… is not taken for catppuccin's.
+move_theme_folder() { # <dir> <old> <new>
+    local dir="$1" old="$2" new="$3" file base
+    if [[ -d "$dir/$old" && ! -e "$dir/$new" ]]; then mv "$dir/$old" "$dir/$new"; fi
+    [[ -d "$dir/$new" ]] || return 0
+    for file in "$dir/$new/$old"-[0-9][0-9]-* "$dir/$new/0-0_$old"-[0-9][0-9]-*; do
+        [[ -f "$file" ]] || continue
+        base="${file##*/}"
+        if [[ "$base" == 0-0_* ]]; then base="0-0_$new-${base#0-0_"$old"-}"; else base="$new-${base#"$old"-}"; fi
+        [[ -e "$dir/$new/$base" ]] || mv "$file" "$dir/$new/$base"
     done
-    if [[ -d "$USER_BACKGROUNDS/glacier" && ! -e "$USER_BACKGROUNDS/sora" ]]; then
-        mv "$USER_BACKGROUNDS/glacier" "$USER_BACKGROUNDS/sora"
-    fi
+}
+
+if ! ((DRY_RUN)); then
+    for pair in $RENAMED_THEMES; do
+        old="${pair%%:*}" new="${pair#*:}"
+        for file in "$NAME_FILE" "$NATIVE_FILE"; do
+            if [[ -f "$file" && "$(head -n 1 "$file")" == "$old" ]]; then echo "$new" >"$file"; fi
+        done
+        if [[ -f "$STARSHIP_SETTINGS" ]] && grep -Eq "^[[:space:]]*theme[[:space:]]*=[[:space:]]*$old[[:space:]]*\$" "$STARSHIP_SETTINGS"; then
+            sed -i '' -E "s/^([[:space:]]*theme[[:space:]]*=[[:space:]]*)$old[[:space:]]*\$/\1$new/" "$STARSHIP_SETTINGS"
+        fi
+        if [[ -d "$USER_THEMES/$old" && ! -e "$USER_THEMES/$new" ]]; then
+            mv "$USER_THEMES/$old" "$USER_THEMES/$new"
+            trusted="$ONDARA_CONFIG/trusted-themes"
+            if [[ -f "$trusted" ]] && grep -Fxq -- "$USER_THEMES/$old" "$trusted"; then
+                awk -v o="$USER_THEMES/$old" -v n="$USER_THEMES/$new" '$0 == o { $0 = n } { print }' "$trusted" >"$trusted.tmp.$$" \
+                    && mv -f "$trusted.tmp.$$" "$trusted"
+            fi
+        fi
+        move_theme_folder "$USER_BACKGROUNDS" "$old" "$new"
+        move_theme_folder "$DOWNLOADED_BACKGROUNDS" "$old" "$new"
+    done
     # Each theme's starting wallpaper is now named 0-0_<name> (ondara-themes
     # 0.5.0). A copy Refresh Wallpapers downloaded under the old name takes the
     # new one, rather than showing up twice.

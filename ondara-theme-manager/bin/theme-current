@@ -2,7 +2,7 @@
 # ondara:summary=Print the current theme's display name.
 #
 # Usage: theme-current [--name]
-#   --name   print its folder name (rose-pine) instead
+#   --name   print its folder name (shibuya-day) instead
 set -euo pipefail
 self="$0"; while [[ -L "$self" ]]; do link="$(readlink "$self")"; case "$link" in /*) self="$link" ;; *) self="$(dirname "$self")/$link" ;; esac; done
 source "$(dirname "$self")/../lib/common.sh"

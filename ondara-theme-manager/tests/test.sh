@@ -53,17 +53,17 @@ check "omniwm: the bar text is cyan by default" bash -c "grep -A4 '^\[workspaceB
 check "omniwm: a theme can name its own bar text" bash -c "awk -f '$ROOT/lib/palette.awk' '$THEMES/solaris-dark/colors.toml' | grep -qx 'bar_text	#b48ee6'"
 check "the launcher gets neon too" has "$THEME/ondara-menu.toml" 'border = ["#ba5aff", "#5ac8ff"]'
 check "omniwm: the bar is black under a dark theme" bash -c "grep -A2 '^\[shell.theme\]' '$THEME/omniwm.toml' | grep -qx 'background = \"#000000\"'"
-check "omniwm: and white under a light one" bash -c "awk -f '$ROOT/lib/palette.awk' '$THEMES/white/colors.toml' | grep -qx 'bar_background	#ffffff'"
+check "omniwm: and chalk under a light one" bash -c "awk -f '$ROOT/lib/palette.awk' '$THEMES/chalk/colors.toml' | grep -qx 'bar_background	#ffffff'"
 check "omniwm: the shell theme says which mode it is" bash -c "grep -A1 '^\[shell.theme\]' '$THEME/omniwm.toml' | grep -qx 'mode = \"dark\"'"
 check "the launcher has square corners, like OmniWM" has "$THEME/ondara-menu.toml" 'corner_radius = 0'
 check "the launcher's rows have square corners too" has "$THEME/ondara-menu.toml" 'row_corner_radius = 0'
 
-echo "1. theme-set catppuccin"
+echo "1. theme-set lavender-dusk"
 start=$(date +%s)
-"$BIN/theme-set" catppuccin >"$WORK/out"
+"$BIN/theme-set" lavender-dusk >"$WORK/out"
 elapsed=$(($(date +%s) - start))
-check "prints the display name" has "$WORK/out" "Theme: Catppuccin"
-check "current/theme.name" same "$(cat "$CUR/theme.name")" catppuccin
+check "prints the display name" has "$WORK/out" "Theme: Lavender Dusk"
+check "current/theme.name" same "$(cat "$CUR/theme.name")" lavender-dusk
 check "Ghostty colors" has "$THEME/ghostty.conf" "background = #1e1e2e"
 check "dark mode" same "$(key "$THEME" mode)" dark
 check "wallpaper is Lowpoly Stargazing Cat" same "$(bg)" 6-lowpoly-stargazing-cat.jpg
@@ -75,25 +75,25 @@ while read -r theme wallpaper; do
     check "$theme selects $wallpaper" same "$(readlink "$CUR/background")" "$THEMES/$theme/backgrounds/$wallpaper"
 done <<'EOF'
 dracula 0-0_5-moonlit-castle.jpg
-everforest 6-lowpoly-forest-waterfall.jpg
-flexoki-light 5-ink-hills.jpg
+mossbank 6-lowpoly-forest-waterfall.jpg
+parchment 5-ink-hills.jpg
 github-dark 5-nebula.jpg
-gruvbox 6-lowpoly-bear-ridge.jpg
-kanagawa 0-0_5-dusk-wave.jpg
+ember 6-lowpoly-bear-ridge.jpg
+ukiyo 0-0_5-dusk-wave.jpg
 night-shift cinematic-teal-lobby-wallpaper.png
-rose-pine 0-0_6-lowpoly-dawn-pines.jpg
-tokyo-night 6-lowpoly-pagoda-moon.jpg
-tokyo-night-day 0-0_5-rooftop-morning.jpg
+petal 0-0_6-lowpoly-dawn-pines.jpg
+shibuya 6-lowpoly-pagoda-moon.jpg
+shibuya-day 0-0_5-rooftop-morning.jpg
 EOF
-"$BIN/theme-set" kanagawa >/dev/null
+"$BIN/theme-set" ukiyo >/dev/null
 check "the menu names a 0-0_ starting wallpaper without its prefix" has "$HOME/.config/ondara/menu/commands/themes.toml" 'title = "Dusk Wave"'
 
-echo "2. theme-set catppuccin-latte flips to light"
-"$BIN/theme-set" "Catppuccin Latte" >/dev/null
+echo "2. theme-set lavender-dawn flips to light"
+"$BIN/theme-set" "Lavender Dawn" >/dev/null
 check "light mode" same "$(key "$THEME" mode)" light
 check "Ghostty colors" has "$THEME/ghostty.conf" "background = #eff1f5"
 check "the launcher goes light" has "$THEME/ondara-menu.toml" 'appearance = "light"'
-check "wallpaper is Lowpoly Hill Village" same "$(readlink "$CUR/background")" "$THEMES/catppuccin-latte/backgrounds/6-lowpoly-hill-village.jpg"
+check "wallpaper is Lowpoly Hill Village" same "$(readlink "$CUR/background")" "$THEMES/lavender-dawn/backgrounds/6-lowpoly-hill-village.jpg"
 
 "$BIN/theme-set" sora >/dev/null
 check "a theme starts on the wallpaper its colors.toml names" same "$(bg)" 0-0_1-glow.png
@@ -101,48 +101,48 @@ sora_bgs="$(find "$THEMES/sora/backgrounds" -maxdepth 1 -type f \( -name '*.png'
 "$BIN/theme-bg-set" "$THEMES/sora/backgrounds/$(tail -n 1 <<<"$sora_bgs")"
 "$BIN/theme-bg-next" >/dev/null
 check "  but wraps from its last to its first, not back to that one" same "$(bg)" "$(head -n 1 <<<"$sora_bgs")"
-"$BIN/theme-set" "Catppuccin Latte" >/dev/null
+"$BIN/theme-set" "Lavender Dawn" >/dev/null
 
 echo "3. theme-bg-next cycles and wraps"
 "$BIN/theme-bg-next" >/dev/null; check "advances from the default" same "$(bg)" 7-cyber-robot.jpg
-"$BIN/theme-set" "Catppuccin Latte" >/dev/null
+"$BIN/theme-set" "Lavender Dawn" >/dev/null
 check "reselecting the active theme restores its default" same "$(bg)" 6-lowpoly-hill-village.jpg
-latte_bgs="$(find "$THEMES/catppuccin-latte/backgrounds" -maxdepth 1 -type f \( -name '*.png' -o -name '*.jpg' -o -name '*.jpeg' \) -exec basename {} \; | LC_ALL=C sort)"
-"$BIN/theme-bg-set" "$THEMES/catppuccin-latte/backgrounds/$(tail -n 1 <<<"$latte_bgs")"
+latte_bgs="$(find "$THEMES/lavender-dawn/backgrounds" -maxdepth 1 -type f \( -name '*.png' -o -name '*.jpg' -o -name '*.jpeg' \) -exec basename {} \; | LC_ALL=C sort)"
+"$BIN/theme-bg-set" "$THEMES/lavender-dawn/backgrounds/$(tail -n 1 <<<"$latte_bgs")"
 "$BIN/theme-bg-next" >/dev/null; check "back to the first" same "$(bg)" "$(head -n 1 <<<"$latte_bgs")"
 "$BIN/theme-bg-next" >/dev/null; check "second" same "$(bg)" "$(sed -n 2p <<<"$latte_bgs")"
 "$BIN/theme-bg-next" >/dev/null; check "third" same "$(bg)" "$(sed -n 3p <<<"$latte_bgs")"
 "$BIN/theme-bg-next" >/dev/null; check "fourth" same "$(bg)" "$(sed -n 4p <<<"$latte_bgs")"
-check "theme-bg-set takes any image" "$BIN/theme-bg-set" "$THEMES/gruvbox/backgrounds/1-horizon.png"
-check "  and points current/background at it" same "$(readlink "$CUR/background")" "$THEMES/gruvbox/backgrounds/1-horizon.png"
+check "theme-bg-set takes any image" "$BIN/theme-bg-set" "$THEMES/ember/backgrounds/1-horizon.png"
+check "  and points current/background at it" same "$(readlink "$CUR/background")" "$THEMES/ember/backgrounds/1-horizon.png"
 "$BIN/theme-bg-next" >/dev/null
 check "cycling from another theme's image starts at the default" same "$(bg)" 6-lowpoly-hill-village.jpg
 
 echo "4. your ghostty.conf in a theme wins, and theme-refresh keeps the wallpaper"
-"$BIN/theme-set" catppuccin >/dev/null
-"$BIN/theme-bg-set" "$THEMES/catppuccin/backgrounds/1-horizon.png"
-mkdir -p "$HOME/.config/ondara/themes/catppuccin"
-printf '%s\n' "$HOME/.config/ondara/themes/catppuccin" >"$HOME/.config/ondara/trusted-themes"
-printf 'background = #123456\n' >"$HOME/.config/ondara/themes/catppuccin/ghostty.conf"
+"$BIN/theme-set" lavender-dusk >/dev/null
+"$BIN/theme-bg-set" "$THEMES/lavender-dusk/backgrounds/1-horizon.png"
+mkdir -p "$HOME/.config/ondara/themes/lavender-dusk"
+printf '%s\n' "$HOME/.config/ondara/themes/lavender-dusk" >"$HOME/.config/ondara/trusted-themes"
+printf 'background = #123456\n' >"$HOME/.config/ondara/themes/lavender-dusk/ghostty.conf"
 "$BIN/theme-refresh" >/dev/null
 check "Ghostty uses it" same "$(cat "$THEME/ghostty.conf")" "background = #123456"
 check "wallpaper unchanged" same "$(bg)" 1-horizon.png
 check "the other files are still the built-in theme's" has "$THEME/ondara-menu.toml" 'background = "#1e1e2e"'
-grep -v '^wallpaper' "$THEMES/catppuccin/colors.toml" >"$HOME/.config/ondara/themes/catppuccin/colors.toml"
-printf 'wallpaper = "2-drift.png"\n' >>"$HOME/.config/ondara/themes/catppuccin/colors.toml"
-"$BIN/theme-set" catppuccin >/dev/null
+grep -v '^wallpaper' "$THEMES/lavender-dusk/colors.toml" >"$HOME/.config/ondara/themes/lavender-dusk/colors.toml"
+printf 'wallpaper = "2-drift.png"\n' >>"$HOME/.config/ondara/themes/lavender-dusk/colors.toml"
+"$BIN/theme-set" lavender-dusk >/dev/null
 check "your wallpaper setting overrides the default" same "$(bg)" 2-drift.png
-rm "$HOME/.config/ondara/themes/catppuccin/colors.toml"
+rm "$HOME/.config/ondara/themes/lavender-dusk/colors.toml"
 
 echo "5. your template overrides the built-in one for every theme"
 mkdir -p "$HOME/.config/ondara/themed"
 printf '# mine\nbackground = {{ accent }}\nmixed = {{ mix background foreground 50%% }}\n' >"$HOME/.config/ondara/themed/ghostty.conf.tpl"
-"$BIN/theme-set" gruvbox >/dev/null
-check "gruvbox's ghostty.conf comes from it" has "$THEME/ghostty.conf" "background = #d79921"
+"$BIN/theme-set" ember >/dev/null
+check "ember's ghostty.conf comes from it" has "$THEME/ghostty.conf" "background = #d79921"
 check "mix fills in" has "$THEME/ghostty.conf" "mixed = #8a826d"
-"$BIN/theme-set" catppuccin >/dev/null
+"$BIN/theme-set" lavender-dusk >/dev/null
 check "a theme's own ghostty.conf still wins over it" same "$(cat "$THEME/ghostty.conf")" "background = #123456"
-rm "$HOME/.config/ondara/themes/catppuccin/ghostty.conf"
+rm "$HOME/.config/ondara/themes/lavender-dusk/ghostty.conf"
 
 echo "untrusted archives, worktrees, and symlinked themes cannot supply code"
 review_theme="$HOME/.config/ondara/themes/review"
@@ -189,7 +189,7 @@ printf '{"name": "Evil", "extension": "evil.extension"}\n' >"$repo/vscode.json"
 printf 'options=(active_color=0xff000000)\n' >"$repo/borders.conf"
 ln -s "$HOME/.ssh/id_ed25519" "$repo/unlock.png"
 ln -s "$HOME/.ssh/id_ed25519" "$repo/backgrounds/0-key.png"
-cp "$THEMES/gruvbox/backgrounds/0-glow.png" "$repo/backgrounds/1-real.png"
+cp "$THEMES/ember/backgrounds/0-glow.png" "$repo/backgrounds/1-real.png"
 (cd "$repo" && git init -q && git add -A && git -c user.name=t -c user.email=t@t commit -qm theme)
 git clone -q "$repo" "$HOME/.config/ondara/themes/evil"
 "$BIN/theme-set" evil >"$WORK/out" 2>"$WORK/err"
@@ -209,14 +209,14 @@ check "there is no theme-install command (Ondara Menu installs from git)" [ ! -e
 
 echo "7. five quick theme-sets: the last wins and nothing is half-applied"
 for round in 1 2 3 4 5; do
-    for name in gruvbox rose-pine sora neon catppuccin catppuccin-latte; do
+    for name in ember petal sora neon lavender-dusk lavender-dawn; do
         "$BIN/theme-set" "$name" >/dev/null 2>&1 &
         sleep 0.05
     done
     wait
-    [[ "$(cat "$CUR/theme.name")" == catppuccin-latte ]] || break
+    [[ "$(cat "$CUR/theme.name")" == lavender-dawn ]] || break
 done
-check "catppuccin-latte is current, five rounds running" same "$(cat "$CUR/theme.name")" catppuccin-latte
+check "lavender-dawn is current, five rounds running" same "$(cat "$CUR/theme.name")" lavender-dawn
 check "its files are in place" has "$THEME/ondara-menu.toml" 'background = "#eff1f5"'
 check "every generated file is there" bash -c "cd '$THEME' && ls btop.theme ghostty.conf ondara-menu.toml omniwm.toml palette.tsv >/dev/null"
 check "no staging folder left" [ ! -e "$CUR/next-theme" -a ! -e "$CUR/old-theme" ]
@@ -228,21 +228,21 @@ mkdir -p "$hooks"
 printf '#!/bin/bash\necho "$1" >"%s"\n' "$WORK/hook-ran" >"$hooks/record"
 printf '#!/bin/bash\ntouch "%s"\n' "$WORK/sample-ran" >"$hooks/record.sample"
 chmod +x "$hooks/record" "$hooks/record.sample"
-"$BIN/theme-set" rose-pine >/dev/null
-check "the hook got rose-pine" same "$(cat "$WORK/hook-ran" 2>/dev/null)" rose-pine
+"$BIN/theme-set" petal >/dev/null
+check "the hook got petal" same "$(cat "$WORK/hook-ran" 2>/dev/null)" petal
 check ".sample files are skipped" [ ! -e "$WORK/sample-ran" ]
 
 echo "Colors, names, and the other commands"
 "$BIN/theme-list" >"$WORK/list"
-check "theme-list shows display names" has "$WORK/list" "Catppuccin Latte"
+check "theme-list shows display names" has "$WORK/list" "Lavender Dawn"
 check "  and your themes" has "$WORK/list" "Evil"
 check "  once each" same "$(sort "$WORK/list" | uniq -d)" ""
-check "theme-current" same "$("$BIN/theme-current")" "Rose Pine"
+check "theme-current" same "$("$BIN/theme-current")" "Petal"
 check "theme-color" same "$("$BIN/theme-color" accent)" "#d7827e"
 check "theme-color aliases" same "$("$BIN/theme-color" purple)" "#907aa9"
 check "theme-color --all has color15" bash -c "'$BIN/theme-color' --all | grep -q '^color15'"
-check "names are normalized" "$BIN/theme-set" "<b>Catppuccin</b>" >/dev/null
-check "a name with a slash is refused" bash -c "! '$BIN/theme-set' ../catppuccin 2>/dev/null"
+check "names are normalized" "$BIN/theme-set" "<b>Lavender Dusk</b>" >/dev/null
+check "a name with a slash is refused" bash -c "! '$BIN/theme-set' ../lavender-dusk 2>/dev/null"
 check "a name starting with a dot is refused" bash -c "! '$BIN/theme-set' .hidden 2>/dev/null"
 check "theme-osc writes 16 colors" same "$("$BIN/theme-osc" | tr '\a' '\n' | grep -c ']4;')" 16
 
@@ -262,8 +262,8 @@ EOF
 check "alacritty.toml becomes colors.toml" has "$THEME/ondara-menu.toml" 'background = "#1c1c1c"'
 check "  with its ANSI colors" has "$THEME/vim-colors.vim" "terminal_color_1  = '#cc4444'"
 check "  and color0 kept" has "$THEME/vim-colors.vim" "terminal_color_0  = '#303030'"
-printf '[colors]\naccent = "#abcdef"\n' >"$HOME/.config/ondara/themes/catppuccin/ondara-menu.colors.toml"
-"$BIN/theme-set" catppuccin >/dev/null
+printf '[colors]\naccent = "#abcdef"\n' >"$HOME/.config/ondara/themes/lavender-dusk/ondara-menu.colors.toml"
+"$BIN/theme-set" lavender-dusk >/dev/null
 check "ondara-menu.colors.toml replaces [colors]" has "$THEME/ondara-menu.toml" 'accent = "#abcdef"'
 check "  and only that section" same "$(grep -c '^\[colors\]' "$THEME/ondara-menu.toml")" 1
 check "  the rest stays" has "$THEME/ondara-menu.toml" 'appearance = "dark"'
@@ -318,17 +318,17 @@ for _ in $(seq 50); do [[ -S "$socket" ]] && break; sleep 0.1; done
 normal_bg() { nvim --server "$socket" --remote-expr 'printf("#%06x", nvim_get_hl(0, {"name": "Normal"}).bg)' 2>/dev/null; }
 if [[ -S "$socket" ]]; then
     check "a running Neovim shows neon" same "$(normal_bg)" "#000000"
-    TMPDIR="$WORK/tmp" ONDARA_THEME_APPS=neovim "$BIN/theme-set" gruvbox >/dev/null
-    check "  and gruvbox after theme-set, without restarting" same "$(normal_bg)" "#282828"
+    TMPDIR="$WORK/tmp" ONDARA_THEME_APPS=neovim "$BIN/theme-set" ember >/dev/null
+    check "  and ember after theme-set, without restarting" same "$(normal_bg)" "#282828"
 else
     echo "  - skipped live Neovim reload: this environment cannot open a Neovim socket"
 fi
 kill "$nvim_pid" 2>/dev/null; wait "$nvim_pid" 2>/dev/null
 
 mkdir -p "$HOME/.config/nvim/lua/plugins"
-ONDARA_THEME_APPS=neovim "$BIN/theme-set" catppuccin >/dev/null
+ONDARA_THEME_APPS=neovim "$BIN/theme-set" lavender-dusk >/dev/null
 check "LazyVim: lua/plugins/theme.lua links to the theme" same "$(readlink "$HOME/.config/nvim/lua/plugins/theme.lua")" "$THEME/neovim.lua"
-check "  catppuccin names its plugin" has "$HOME/.config/nvim/lua/plugins/theme.lua" catppuccin-mocha
+check "  lavender-dusk names its plugin" has "$HOME/.config/nvim/lua/plugins/theme.lua" catppuccin-mocha
 ONDARA_THEME_APPS=neovim "$BIN/theme-set" neon >/dev/null
 check "  neon uses the ondara colorscheme" has "$HOME/.config/nvim/lua/plugins/theme.lua" 'colorscheme = "ondara"'
 rm -rf "$HOME/.config/nvim"
@@ -347,20 +347,20 @@ echo "Ondara Menu gets every theme's colors for previews"
 previews="$HOME/.config/ondara/menu/theme-previews"
 ( source "$ROOT/lib/common.sh"; source "$LIB/apply.sh"; write_menu_previews )
 check "a preview per theme" same "$(find "$previews" -name '*.toml' | wc -l | tr -d ' ')" "$("$BIN/theme-list" | wc -l | tr -d ' ')"
-check "  gruvbox's in its own colors" has "$previews/gruvbox.toml" 'background = "#282828"'
-check "  named like the theme-set file" has "$previews/gruvbox.toml" 'name = "Ondara (Gruvbox)"'
+check "  ember's in its own colors" has "$previews/ember.toml" 'background = "#282828"'
+check "  named like the theme-set file" has "$previews/ember.toml" 'name = "Ondara (Ember)"'
 check "  matching what theme-set renders" same "$(grep -v '^#' "$previews/neon.toml")" "$(grep -v '^#' "$THEME/ondara-menu.toml")"
 
 echo "theme-set --external: a theme folder kept elsewhere (Ondara Menu's Omarchy themes)"
-"$BIN/theme-set" gruvbox >/dev/null
+"$BIN/theme-set" ember >/dev/null
 ext="$WORK/app support/omarchy/themes/tokyo-test"
 mkdir -p "$ext/backgrounds"
 printf 'mode = "light"\naccent = "#1e66f5"\nbackground = "#eff1f5"\nforeground = "#4c4f69"\n' >"$ext/colors.toml"
 printf 'theme[main_bg]="#010203"\n' >"$ext/btop.theme"
 printf 'command = /tmp/ondara-pwned\nbackground = #ff0000\n' >"$ext/ghostty.conf"
 printf 'os.execute("touch /tmp/ondara-pwned")\n' >"$ext/neovim.lua"
-cp "$THEMES/gruvbox/backgrounds/0-glow.png" "$ext/backgrounds/0-one.png"
-cp "$THEMES/gruvbox/backgrounds/1-horizon.png" "$ext/backgrounds/1-two.png"
+cp "$THEMES/ember/backgrounds/0-glow.png" "$ext/backgrounds/0-one.png"
+cp "$THEMES/ember/backgrounds/1-horizon.png" "$ext/backgrounds/1-two.png"
 "$BIN/theme-set" --external "$ext" omarchy-tokyo-test "Tokyo Test" >"$WORK/out" 2>"$WORK/err"
 check "prints its label" has "$WORK/out" "Theme: Tokyo Test"
 check "every app gets its palette" same "$(key "$THEME" background)" "#eff1f5"
@@ -382,7 +382,7 @@ order = 1"
 check "theme-refresh keeps it" same "$(cat "$CUR/theme.name")" omarchy-tokyo-test
 check "  and the wallpaper" same "$(readlink "$CUR/background")" "$ext/backgrounds/1-two.png"
 check "it is not listed among Ondara's themes" lacks "$HOME/.config/ondara/menu/commands/themes.toml" "omarchy-tokyo-test"
-check "a Ondara theme name is refused" bash -c "! '$BIN/theme-set' --external '$ext' gruvbox 2>/dev/null"
+check "a Ondara theme name is refused" bash -c "! '$BIN/theme-set' --external '$ext' ember 2>/dev/null"
 check "a relative folder is refused" bash -c "! '$BIN/theme-set' --external relative/x omarchy-x 2>/dev/null"
 ln -s "$ext" "$WORK/linked-theme"
 check "a symlinked folder is refused" bash -c "! '$BIN/theme-set' --external '$WORK/linked-theme' omarchy-x 2>/dev/null"
@@ -393,9 +393,9 @@ if python3 -c 'import tomllib' 2>/dev/null; then
     check "  and ondara-menu.toml still parses" python3 -c 'import sys, tomllib; tomllib.load(open(sys.argv[1], "rb"))' "$THEME/ondara-menu.toml"
 fi
 "$BIN/theme-set" --native >/dev/null
-check "--native goes back to the last Ondara theme" same "$(cat "$CUR/theme.name")" gruvbox
+check "--native goes back to the last Ondara theme" same "$(cat "$CUR/theme.name")" ember
 check "  and forgets the external one" [ ! -e "$CUR/theme.external" ]
-check "  with its wallpaper" same "$(dirname "$(readlink "$CUR/background")")" "$THEMES/gruvbox/backgrounds"
+check "  with its wallpaper" same "$(dirname "$(readlink "$CUR/background")")" "$THEMES/ember/backgrounds"
 "$BIN/theme-set" --native >"$WORK/out"
 check "--native does nothing when a Ondara theme shows" has "$WORK/out" "already"
 check "nothing ran" [ ! -e /tmp/ondara-pwned ]
@@ -409,7 +409,7 @@ check "light.mode makes an external theme light" same "$(key "$THEME" mode)" lig
 check "  without warning about files its provider uses" lacks "$WORK/err" "shell.toml"
 drawn="$(readlink "$CUR/background")"
 check "a theme with no wallpapers gets one drawn from its colors" bash -c "[[ '$drawn' == '$HOME/.local/state/ondara/wallpapers/omarchy-light-only-'*.png ]] && file '$drawn' | grep -q 'PNG image' && [ \$(stat -f %z '$drawn') -gt 200000 ]"
-"$BIN/theme-set" gruvbox >/dev/null
+"$BIN/theme-set" ember >/dev/null
 "$BIN/theme-set" --external "$lightonly" omarchy-light-only >/dev/null 2>&1
 check "  the same file next time" same "$(readlink "$CUR/background")" "$drawn"
 "$BIN/theme-set" --native >/dev/null
@@ -440,28 +440,28 @@ EOF
 chmod +x "$VS/code"
 vs_theme() { osascript -l JavaScript "$ROOT/lib/vscode.js" get "$VSUSER/settings.json" 2>/dev/null; }
 vs_log() { cat "$VS/log" 2>/dev/null; }
-"$BIN/theme-set" catppuccin >/dev/null
+"$BIN/theme-set" lavender-dusk >/dev/null
 check "without VS Code, theme-vscode apply says so" bash -c "'$BIN/theme-vscode' apply 2>&1 | grep -q 'VS Code is not installed'"
-check "  and a switch leaves VS Code's files alone" bash -c "ONDARA_THEME_APPS=vscode '$BIN/theme-set' gruvbox >/dev/null 2>&1; [ ! -e '$HOME/.vscode' ]"
+check "  and a switch leaves VS Code's files alone" bash -c "ONDARA_THEME_APPS=vscode '$BIN/theme-set' ember >/dev/null 2>&1; [ ! -e '$HOME/.vscode' ]"
 export ONDARA_VSCODE_CLI="$VS/code"
 mkdir -p "$VSUSER" "$WORK/dotfiles"
 printf '{\n    // my settings\n    "workbench.colorTheme": "Default Dark Modern",\n    "editor.fontSize": 13,\n}\n' >"$WORK/dotfiles/settings.json"
 cp "$WORK/dotfiles/settings.json" "$WORK/vs-settings-before"
 ln -s "$WORK/dotfiles/settings.json" "$VSUSER/settings.json"
-"$BIN/theme-set" catppuccin >/dev/null
+"$BIN/theme-set" lavender-dusk >/dev/null
 "$BIN/theme-vscode" enable >"$WORK/out" 2>&1
 check "enable: VS Code shows Ondara" same "$(vs_theme)" Ondara
 check "  the rest of settings.json stays as you wrote it" bash -c "grep -q '// my settings' '$VSUSER/settings.json' && grep -q '\"editor.fontSize\": 13,' '$VSUSER/settings.json'"
 check "  settings.json is still your symlink" same "$(readlink "$VSUSER/settings.json")" "$WORK/dotfiles/settings.json"
 check "  the Ondara extension is registered" has "$VSEXT/extensions.json" '"id":"ondara.ondara-theme"'
-check "  with Catppuccin's colors" cmp -s "$THEME/vscode-theme.json" "$VSEXT/ondara.ondara-theme/themes/ondara-color-theme.json"
+check "  with Lavender Dusk's colors" cmp -s "$THEME/vscode-theme.json" "$VSEXT/ondara.ondara-theme/themes/ondara-color-theme.json"
 check "  as a dark theme" has "$VSEXT/ondara.ondara-theme/package.json" '"uiTheme": "vs-dark"'
 check "  theme.conf now lists vscode" bash -c "grep '^apps' '$HOME/.config/ondara/theme.conf' 2>/dev/null | grep -qw vscode || [ ! -e '$HOME/.config/ondara/theme.conf' ]"
 check "  nothing from the Marketplace" same "$(vs_log)" ""
 vs_get() { osascript -l JavaScript "$ROOT/lib/vscode.js" get "$VSUSER/settings.json" "$1" 2>/dev/null; }
 check "  the editor in JetBrainsMono Nerd Font" same "$(vs_get editor.fontFamily)" "'JetBrainsMono Nerd Font', Menlo, monospace"
 check "  the terminal in its Mono variant" same "$(vs_get terminal.integrated.fontFamily)" "'JetBrainsMono Nerd Font Mono', Menlo, monospace"
-ONDARA_THEME_APPS=vscode "$BIN/theme-set" catppuccin-latte >/dev/null
+ONDARA_THEME_APPS=vscode "$BIN/theme-set" lavender-dawn >/dev/null
 check "a switch updates the colors" cmp -s "$THEME/vscode-theme.json" "$VSEXT/ondara.ondara-theme/themes/ondara-color-theme.json"
 check "  light now" has "$VSEXT/ondara.ondara-theme/package.json" '"uiTheme": "vs"'
 # A font you pick after Ondara set one stays yours.
@@ -473,7 +473,7 @@ check "  the editor's stays Ondara's" same "$(vs_get editor.fontFamily)" "'JetBr
 # An Omarchy theme whose vscode.json names a Marketplace theme: ignored.
 om="$WORK/app support/omarchy/themes/tokyo-vs"
 mkdir -p "$om"
-cp "$THEMES/catppuccin/colors.toml" "$om/"
+cp "$THEMES/lavender-dusk/colors.toml" "$om/"
 printf '{\n  "name": "Tokyo Night",\n  "extension": "enkia.tokyo-night"\n}\n' >"$om/vscode.json"
 : >"$VS/log"
 ONDARA_THEME_APPS=vscode "$BIN/theme-set" --external "$om" omarchy-tokyo-vs "Tokyo VS" >/dev/null 2>&1
@@ -520,7 +520,7 @@ check "theme-remove takes the folder off it" lacks "$HOME/.config/ondara/trusted
 check "  and leaves the other lines" same "$(grep -c . "$HOME/.config/ondara/trusted-themes")" "$before"
 check "a name with .. is not a theme" bash -c "source '$ROOT/lib/common.sh'; ! theme_exists .. && ! theme_exists ../../x"
 check "a path that climbs out of the built-in themes is not trusted" bash -c "source '$ROOT/lib/common.sh'; theme_untrusted \"\$BUILTIN_THEMES/../../x\""
-check "  a built-in theme still is" bash -c "source '$ROOT/lib/common.sh'; ! theme_untrusted \"\$BUILTIN_THEMES/gruvbox\""
+check "  a built-in theme still is" bash -c "source '$ROOT/lib/common.sh'; ! theme_untrusted \"\$BUILTIN_THEMES/ember\""
 
 echo "a theme's text cannot send escape sequences to your terminal"
 esc=$'\033'
@@ -562,7 +562,7 @@ echo "theme-remove"
 "$BIN/theme-remove" evil >/dev/null 2>&1
 check "removing the current theme falls back to neon" same "$(cat "$CUR/theme.name")" neon
 check "  and the folder is gone" [ ! -e "$HOME/.config/ondara/themes/evil" ]
-check "built-in themes cannot be removed" bash -c "! '$BIN/theme-remove' gruvbox 2>/dev/null"
+check "built-in themes cannot be removed" bash -c "! '$BIN/theme-remove' ember 2>/dev/null"
 
 echo "The wallpaper from before install comes back on every Space"
 store="$WORK/Index.plist"
@@ -628,7 +628,7 @@ downloaded="$HOME/.local/state/ondara/downloaded-backgrounds"
 fixture="$WORK/wallpaper-fixture"
 mkdir -p "$fixture/bin" "$HOME/.config/ondara/backgrounds/neon"
 cp "$THEMES/sora/backgrounds/0-sora-sky.png" "$fixture/New View.png"
-cp "$THEMES/gruvbox/backgrounds/0-glow.png" "$fixture/New Glow.png"
+cp "$THEMES/ember/backgrounds/0-glow.png" "$fixture/New Glow.png"
 cp "$fixture/New View.png" "$HOME/.config/ondara/backgrounds/neon/Personal.png"
 new_entry() {
     local path="$1" image="$2" size sha
@@ -640,14 +640,14 @@ new_entry() {
     printf '{"truncated":false,"tree":['
     new_entry 'themes/neon/backgrounds/New View.png' "$fixture/New View.png"
     printf ','
-    new_entry 'themes/gruvbox/backgrounds/New Glow.png' "$fixture/New Glow.png"
+    new_entry 'themes/ember/backgrounds/New Glow.png' "$fixture/New Glow.png"
     printf ','
     new_entry 'themes/unknown/backgrounds/New View.png' "$fixture/New View.png"
     printf ','
     new_entry 'themes/neon/neovim.lua' "$fixture/New View.png"
     printf ','
     # A starting wallpaper renamed 0-0_<name> is one this install has already.
-    new_entry 'themes/gruvbox/backgrounds/0-0_1-horizon.png' "$THEMES/gruvbox/backgrounds/1-horizon.png"
+    new_entry 'themes/ember/backgrounds/0-0_1-horizon.png' "$THEMES/ember/backgrounds/1-horizon.png"
     printf ','
     # Formats other than PNG, JPEG, and WebP are not downloaded.
     new_entry 'themes/neon/backgrounds/Anim.gif' "$fixture/New View.png"
@@ -673,7 +673,7 @@ while (($#)); do
             case "$url" in
                 "$raw/themes/neon/backgrounds/New%20View.png")
                     cp "$REFRESH_FIXTURE/New View.png" "$2" ;;
-                "$raw/themes/gruvbox/backgrounds/New%20Glow.png")
+                "$raw/themes/ember/backgrounds/New%20Glow.png")
                     cp "$REFRESH_FIXTURE/${REFRESH_GLOW_FILE:-New Glow.png}" "$2" ;;
                 *) exit 1 ;;
             esac
@@ -708,11 +708,11 @@ check "new wallpaper shows under Backgrounds" has "$installed_menu" 'title = "Ne
 check "wallpaper in use stays the same" same "$(readlink "$installed_background")" "$before_bg"
 check "personal wallpaper is still listed" has "$installed_menu" 'title = "Personal"'
 check "downloads only wallpapers for installed themes" [ ! -e "$downloaded/unknown" ]
-check "downloaded image matches the source" cmp -s "$fixture/New Glow.png" "$downloaded/gruvbox/New Glow.png"
+check "downloaded image matches the source" cmp -s "$fixture/New Glow.png" "$downloaded/ember/New Glow.png"
 check "lists and downloads at the newest release's commit" bash -c "! grep -vE '$release_sha|/tags[?]' '$fixture/urls'"
 check "never reads a branch" lacks "$fixture/urls" "/main"
 check "skips formats other than PNG, JPEG, and WebP" [ ! -e "$downloaded/neon/Anim.gif" ]
-check "skips a 0-0_ starting wallpaper it has under its old name" [ ! -e "$downloaded/gruvbox/0-0_1-horizon.png" ]
+check "skips a 0-0_ starting wallpaper it has under its old name" [ ! -e "$downloaded/ember/0-0_1-horizon.png" ]
 printf '[{"name":"nightly","commit":{"sha":"%s"}}]\n' "$release_sha" >"$fixture/tags.json.only-nightly"
 mv "$fixture/tags.json" "$fixture/tags.json.real"; mv "$fixture/tags.json.only-nightly" "$fixture/tags.json"
 if run_refresh >"$WORK/out" 2>"$WORK/err"; then check "no release tag: refuses" false
@@ -736,9 +736,33 @@ check "installing again removes the old theme-install link" [ ! -L "$HOME/.local
 check "installing again adds nothing twice" same "$(grep -c 'ondara/current' "$HOME/.config/ghostty/config")" 1
 "$ROOT/install.sh" --only themes >/dev/null 2>&1
 check "installing one part again keeps the apps an earlier install turned on" has "$HOME/.config/ondara/theme.conf" 'apps = ghostty borders omniwm ondara-menu neovim vim vscode starship btop'
-"$HOME/.local/bin/theme-set" gruvbox >/dev/null
+"$HOME/.local/bin/theme-set" ember >/dev/null
 "$ROOT/install.sh" --only themes,btop >/dev/null 2>&1
-check "  and keeps the theme you had" same "$(cat "$HOME/.config/ondara/current/theme.name")" gruvbox
+check "  and keeps the theme you had" same "$(cat "$HOME/.config/ondara/current/theme.name")" ember
+echo "Renamed themes move over on install (Nord is Fjord, Kanagawa is Ukiyo)"
+cfg="$HOME/.config/ondara" dl="$HOME/.local/state/ondara/downloaded-backgrounds"
+printf 'nord\n' >"$cfg/current/theme.name"
+mkdir -p "$cfg/backgrounds/nord" "$cfg/backgrounds/catppuccin-latte" "$cfg/themes/kanagawa" "$dl/tokyo-night"
+touch "$cfg/backgrounds/nord/nord-07-mine.jpg" "$cfg/backgrounds/nord/Personal.png" \
+    "$cfg/backgrounds/catppuccin-latte/catppuccin-latte-07-mine.jpg" "$dl/tokyo-night/tokyo-night-07-new.jpg"
+printf 'background = #123456\n' >"$cfg/themes/kanagawa/ghostty.conf"
+had_trusted=0; [[ -f "$cfg/trusted-themes" ]] && had_trusted=1
+printf '%s\n' "$cfg/themes/kanagawa" >>"$cfg/trusted-themes"
+"$ROOT/install.sh" --only themes,btop >/dev/null 2>&1
+check "  the theme you had takes its new name" same "$(cat "$cfg/current/theme.name")" fjord
+check "  your wallpapers move to the new folder" [ -f "$cfg/backgrounds/fjord/Personal.png" ]
+check "  one named for the theme takes the new name" [ -f "$cfg/backgrounds/fjord/fjord-07-mine.jpg" ]
+check "  catppuccin-latte's is not taken for catppuccin's" [ -f "$cfg/backgrounds/lavender-dawn/lavender-dawn-07-mine.jpg" ]
+check "  downloaded wallpapers move too" [ -f "$dl/shibuya/shibuya-07-new.jpg" ]
+check "  your changes to a theme move over" [ -f "$cfg/themes/ukiyo/ghostty.conf" ]
+check "  and stay trusted" bash -c "grep -Fxq '$cfg/themes/ukiyo' '$cfg/trusted-themes' && ! grep -Fxq '$cfg/themes/kanagawa' '$cfg/trusted-themes'"
+rm -rf "$cfg/backgrounds/fjord" "$cfg/backgrounds/lavender-dawn" "$cfg/themes/ukiyo" "$dl/shibuya"
+if ((had_trusted)); then
+    grep -Fxv "$cfg/themes/ukiyo" "$cfg/trusted-themes" >"$WORK/trusted" || true
+    cat "$WORK/trusted" >"$cfg/trusted-themes"
+else
+    rm -f "$cfg/trusted-themes"
+fi
 printf 'no-such-theme\n' >"$HOME/.config/ondara/current/theme.name"
 "$ROOT/install.sh" --only themes,btop >/dev/null 2>&1
 check "  a theme that is gone becomes neon" same "$(cat "$HOME/.config/ondara/current/theme.name")" neon
@@ -746,7 +770,7 @@ check "  a theme that is gone becomes neon" same "$(cat "$HOME/.config/ondara/cu
 "$ROOT/install.sh" --only themes,btop >/dev/null 2>&1
 check "  or the external theme you had" same "$(cat "$HOME/.config/ondara/current/theme.name")" omarchy-tokyo-test
 check "  still external" same "$(cut -f1 "$HOME/.config/ondara/current/theme.external")" omarchy-tokyo-test
-"$HOME/.local/bin/theme-set" gruvbox >/dev/null
+"$HOME/.local/bin/theme-set" ember >/dev/null
 "$ROOT/uninstall.sh" --dry-run >/dev/null
 check "uninstall --dry-run changes nothing" [ -L "$HOME/.local/bin/theme-set" ]
 "$ROOT/uninstall.sh" >"$WORK/uninstall.log" 2>&1

@@ -4,8 +4,8 @@ One command switches every themed app on the Mac to one palette and
 wallpaper, live, without restarting anything:
 
 ```sh
-theme-set gruvbox             # or "Gruvbox"
-theme-set catppuccin-latte   # everything flips to light, macOS included
+theme-set ember               # or "Ember"
+theme-set lavender-dawn      # everything flips to light, macOS included
 theme-bg-next                # the theme's next wallpaper
 ```
 
@@ -23,21 +23,28 @@ templates every platform shares, come from
 [ondara-themes](https://github.com/tmac2k/ondara-themes) (the `themes/`
 submodule at the top of this repository), the same ones
 [Ondara for GNOME](https://github.com/tmac2k/ondara-gnome) uses: **Neon**
-(black, violet to cyan, with neon city wallpapers; the default), Catppuccin, Catppuccin
-Latte (light), Gruvbox, Rosé Pine (Dawn, light), Sora (deep blue-black and
+(black, violet to cyan, with neon city wallpapers; the default), Lavender Dusk
+(Catppuccin Mocha), Lavender Dawn (Catppuccin Latte, light), Ember (Gruvbox),
+Petal (Rosé Pine Dawn, light), Sora (deep blue-black and
 an ethereal cyan, from [Sora](https://soratheme.com/)), Night Shift (dark teal
 on teal-black, with cinematic teal wallpapers), Solaris Dark (the purple CDE
 desktop of Sun's Solaris workstations), Solaris Light (its daytime twin: Rosé
 Pine Dawn's paper and ink with its purple as the accent, on lavender),
-Everforest (Omarchy's forest-green palette, with a plain backdrop instead of
-a photo), White (light: Braun-style off-white and black ink with one
+Mossbank (Omarchy's Everforest palette, with a plain backdrop instead of
+a photo), Chalk (light: Braun-style off-white and black ink with one
 signal orange, after Dieter Rams), Dark (monochrome: the #1e1e1e gray of
 macOS Recovery, grays up to white, and system blue only as the accent), and
-Hackerman (Omarchy's green-on-navy terminal palette, with the teal wallpapers),
-plus twenty popular palettes: Tokyo Night and Tokyo Night Day, Dracula, Nord,
-Kanagawa and Kanagawa Lotus, One Dark and One Light, Monokai Pro, Solarized
-Dark and Light, GitHub Dark and Light, Ayu Mirage, Night Owl, Nightfox,
-Material Palenight, Gruvbox Light, Everforest Light, and Flexoki Light. A
+Mainframe (Omarchy's Hackerman: green on navy, with the teal wallpapers),
+plus twenty popular palettes: Shibuya and Shibuya Day (Tokyo Night and Tokyo
+Night Day), Dracula, Fjord (Nord), Ukiyo and Ukiyo Day (Kanagawa and Kanagawa
+Lotus), One Dark and One Light, Monokai Pro, Solarized Dark and Light, GitHub
+Dark and Light, Ayu Mirage, Night Owl, Nightfox, Material Palenight, Ember
+Light (Gruvbox Light), Mossbank Light (Everforest Light), and Parchment
+(Flexoki Light). The themes built on a palette with a name of its own go by
+Ondara names, so none shares a name with the original or with Omarchy's theme
+of it; up to ondara-themes 0.6.0 they were named after the palette, and
+installing moves a saved choice, your changes and your wallpapers to the new
+name. A
 theme's `wallpaper` key in colors.toml names the wallpaper it starts on.
 
 The rest of Omarchy's official themes (Matte Black and others) are not built in: Ondara Menu's Import Omarchy Themes installs the
@@ -106,7 +113,7 @@ because Ondara Menu already reads `~/.config/ondara/current/theme/ondara-menu.to
 ## Themes
 
 A theme is a folder named in kebab-case; the display name comes from it
-(`rose-pine` is "Rose Pine"; a word with a digit in it is kept as is).
+(`shibuya-day` is "Shibuya Day"; a word with a digit in it is kept as is).
 
 - `colors.toml`: the palette, the single source of truth (below).
 - `backgrounds/` holds the wallpapers. Selecting the theme loads its default, which you can set with `wallpaper` in `colors.toml`. Next Background cycles in file name order.
@@ -178,7 +185,7 @@ those are for macOS-only templates.
 | `{{ omniwm_color workspaceBar.textColor bar_text }}` | `bar_text` as an OmniWM color table named `[workspaceBar.textColor]` |
 | `{{ readable accent background 3 }}` | `accent`, or `accent` moved toward black or white just far enough for a WCAG contrast of 3 against `background` |
 | `{{ gradient_start key fallback }}`, `{{ shell_gradient ... }}`, `{{ hypr_gradient ... }}` | the first color; colors and angle; Hyprland's form |
-| `{{ theme }}`, `{{ theme_name }}`, `{{ mode }}` | `rose-pine`, `Rose Pine`, `light` |
+| `{{ theme }}`, `{{ theme_name }}`, `{{ mode }}` | `shibuya-day`, `Shibuya Day`, `light` |
 
 ## Apps
 
@@ -223,7 +230,7 @@ developer installer (`developer/`) installs Starship and runs
 theme-starship                 # status: not installed, installed, on, or needs attention (with the fix)
 theme-starship enable          # turn it on for zsh
 theme-starship preview --all   # sample prompts for every theme; nothing changes
-theme-starship set gruvbox     # this prompt whatever the Ondara theme (matching off)
+theme-starship set ember       # this prompt whatever the Ondara theme (matching off)
 theme-starship match on        # follow the Ondara theme again (the default)
 theme-starship icons plain     # no Nerd Font symbols
 theme-starship disable         # take Ondara's lines out again
@@ -327,10 +334,10 @@ share the theme's id):
 | Theme | text | secondary | directory | branch | success | error | changes | runtime | separator |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | neon (dark) | `#d1d1d1` | `#707070` | `#ba5aff` | `#5ea2ff` | `#5ac8ff` | `#ff4f9a` | `#905aff` | `#5ac8ff` | `#555555` |
-| catppuccin (dark) | `#cdd6f4` | `#a6adc8` | `#89b4fa` | `#f5c2e7` | `#a6e3a1` | `#f38ba8` | `#f9e2af` | `#94e2d5` | `#64687d` |
-| catppuccin-latte (light) | `#4c4f69` | `#6c6f85` | `#1e66f5` | `#c764ad` | `#3d9829` | `#d20f39` | `#be7919` | `#179299` | `#a5a7b4` |
-| gruvbox (dark) | `#ebdbb2` | `#a89984` | `#d79921` | `#b16286` | `#98971a` | `#d13a34` | `#d79921` | `#689d6a` | `#76705f` |
-| rose-pine (Dawn, light) | `#575279` | `#797593` | `#c27571` | `#907aa9` | `#286983` | `#b4637a` | `#bb7e2a` | `#c27571` | `#b0aab5` |
+| lavender-dusk (dark) | `#cdd6f4` | `#a6adc8` | `#89b4fa` | `#f5c2e7` | `#a6e3a1` | `#f38ba8` | `#f9e2af` | `#94e2d5` | `#64687d` |
+| lavender-dawn (light) | `#4c4f69` | `#6c6f85` | `#1e66f5` | `#c764ad` | `#3d9829` | `#d20f39` | `#be7919` | `#179299` | `#a5a7b4` |
+| ember (dark) | `#ebdbb2` | `#a89984` | `#d79921` | `#b16286` | `#98971a` | `#d13a34` | `#d79921` | `#689d6a` | `#76705f` |
+| petal (Rosé Pine Dawn, light) | `#575279` | `#797593` | `#c27571` | `#907aa9` | `#286983` | `#b4637a` | `#bb7e2a` | `#c27571` | `#b0aab5` |
 | sora (dark) | `#c8d0e0` | `#9aa4b8` | `#80c8e0` | `#b0a0d8` | `#90c8a0` | `#c46c78` | `#d4b878` | `#78b8b0` | `#586478` |
 | solaris-dark (dark) | `#ddd3e8` | `#9a8fab` | `#b48ee6` | `#c39be8` | `#8fbf8f` | `#e0707f` | `#e3c47a` | `#7cc4c4` | `#6f6283` |
 | solaris-light (light) | `#575279` | `#797593` | `#907aa9` | `#907aa9` | `#286983` | `#b4637a` | `#bb7e2a` | `#56949f` | `#9893a5` |

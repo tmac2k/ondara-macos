@@ -2,7 +2,7 @@
 # ondara:summary=List every theme, built-in and yours, by display name.
 #
 # Usage: theme-list [--names]
-#   --names   print folder names (rose-pine) instead of display names
+#   --names   print folder names (shibuya-day) instead of display names
 set -euo pipefail
 self="$0"; while [[ -L "$self" ]]; do link="$(readlink "$self")"; case "$link" in /*) self="$link" ;; *) self="$(dirname "$self")/$link" ;; esac; done
 source "$(dirname "$self")/../lib/common.sh"

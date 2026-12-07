@@ -23,9 +23,9 @@ from (`ondara-menu theme provider`).
 | Where | What |
 | --- | --- |
 | Themes | every theme, Ondara's and imported; ↩ applies. On an Omarchy theme, ⇥ for Update, Show in Finder, Uninstall |
-| Import Omarchy Themes › Import All Official Themes | install every official theme not installed yet, with its wallpapers (asks first). Themes Ondara already includes (Catppuccin, Gruvbox, …) are skipped; Ondara's own White is a different theme, so Omarchy's White is not |
+| Import Omarchy Themes › Import All Official Themes | install every official theme not installed yet, with its wallpapers (asks first). Themes Ondara already includes under its own name (Catppuccin as Lavender Dusk, Gruvbox as Ember, Nord as Fjord, …) are skipped; Ondara's Chalk is its own theme, so Omarchy's White is not |
 | Import Omarchy Themes › Import All Community Themes | install every catalog theme not installed yet (asks first; this can take a few minutes) |
-| Import Omarchy Themes › Official Themes | the themes in Omarchy's repository, plus official themes Omarchy has since dropped, from the release the community catalog names (Osaka Jade from v4.0.6, say). ↩ installs and applies one; on an installed one ↩ updates it. One Ondara includes says so, and ↩ applies Ondara's copy |
+| Import Omarchy Themes › Official Themes | the themes in Omarchy's repository, plus official themes Omarchy has since dropped, from the release the community catalog names (Osaka Jade from v4.0.6, say). ↩ installs and applies one; on an installed one ↩ updates it. One Ondara includes says so (and under which name), and ↩ applies Ondara's copy |
 | Import Omarchy Themes › Community Themes | the omarchytheme.com catalog, plus a few themes Ondara bundles (`OmarchyCatalogFormat.bundledCommunity`, such as Robzee84); type to search by name, author, or description. ↩ as for official themes |
 | Import Omarchy Themes › Install from Git | type or paste an `https://` URL, then ↩ |
 | Import Omarchy Themes › Install from Copied URL | install the repository whose `https://` URL is on the clipboard |

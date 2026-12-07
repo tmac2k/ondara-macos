@@ -4,7 +4,7 @@
 # Usage: theme-set <name>
 #        theme-set --external <folder> <name> [<label>]
 #        theme-set --native
-#   The name as theme-list shows it ("Rose Pine") or as its folder (rose-pine).
+#   The name as theme-list shows it ("Shibuya Day") or as its folder (shibuya-day).
 #   --external applies a theme folder kept elsewhere (Ondara Menu's Omarchy
 #   themes) as someone else's: only its colors, btop.theme, and images are
 #   used, in place. <name> must not be one of Ondara's themes.

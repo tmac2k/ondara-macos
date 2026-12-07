@@ -88,7 +88,7 @@ enabled_apps() {
 }
 app_enabled() { [[ " $(enabled_apps) " == *" $1 "* ]]; }
 
-# "rose-pine" -> "Rose Pine". A word with a digit in it (such as x11) is kept as is.
+# "shibuya-day" -> "Shibuya Day". A word with a digit in it (such as x11) is kept as is.
 display_name() {
     local word out=""
     for word in ${1//-/ }; do
@@ -101,7 +101,7 @@ display_name() {
     printf '%s' "${out# }"
 }
 
-# "Rose Pine" or "<b>Rose Pine</b>" -> "rose-pine". Prints nothing for a
+# "Shibuya Day" or "<b>Shibuya Day</b>" -> "shibuya-day". Prints nothing for a
 # name that cannot be a theme: empty, starting with a dot, or with a slash.
 normalize_name() {
     local name
