@@ -160,7 +160,9 @@ and keep **Start Ondara Menu** selected. Uninstalling leaves the clone in place.
 - **OmniWM starts itself** once you turn on "start at login" in its own
   settings. Ondara runs nothing in the background for it.
 - **The themes are pinned.** In a clone, `themes/` is the ondara-themes
-  submodule. The release installer downloads the ondara-themes release named in
+  submodule, and `./install.sh` moves it to the pinned commit if a pull has
+  moved the pin (it leaves it alone if it has local changes or is on a
+  branch). The release installer downloads the ondara-themes release named in
   `themes.lock` and checks its SHA-256 before using it.
 
 </details>

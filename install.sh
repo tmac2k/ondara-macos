@@ -140,7 +140,8 @@ done
 
 [[ "$(uname -s)" == Darwin ]] || die "Ondara is for macOS."
 ((EUID != 0)) || die "run this as your own user, not with sudo."
-# The themes (ondara-themes): the submodule in a clone, else the pinned release.
+# The themes (ondara-themes): the submodule in a clone, moved to the pinned
+# commit if it's on another, else the pinned release.
 ensure_themes || die "Ondara's themes (ondara-themes) aren't here. In a clone, run: git submodule update --init"
 
 # --- the items -----------------------------------------------------------------

@@ -16,10 +16,37 @@ themes_sha256() {
     fi
 }
 
+themes_in_clone() { [[ -e "$ROOT/.git" && -f "$ROOT/.gitmodules" ]] && command -v git >/dev/null 2>&1; }
+
+# In a clone, the commit the checkout pins themes/ to. It reads the index, not
+# HEAD, so a pin that scripts/pin-themes.sh has staged but not committed counts.
+themes_pinned_commit() { git -C "$ROOT" ls-files -s -- themes 2>/dev/null | awk '$1 == "160000" { print $2; exit }'; }
+
+# In a clone, moves an initialized themes/ that is on a different commit to the
+# pinned one, so a pull that moves the pin (a new ondara-themes release) brings
+# its themes. It leaves themes/ alone, with a warning, when it has local changes
+# or is on a branch, since that is someone working on the themes.
+sync_themes() {
+    themes_in_clone && themes_ready && [[ -e "$ROOT/themes/.git" ]] || return 0
+    local pinned current
+    pinned=$(themes_pinned_commit)
+    current=$(git -C "$ROOT/themes" rev-parse HEAD 2>/dev/null)
+    [[ -n "$pinned" && -n "$current" && "$current" != "$pinned" ]] || return 0
+    if [[ -n "$(git -C "$ROOT/themes" status --porcelain 2>/dev/null)" ]] ||
+        git -C "$ROOT/themes" symbolic-ref -q HEAD >/dev/null; then
+        echo "warning: themes/ is on ${current:0:7}, not the pinned ${pinned:0:7}, and has local changes or is on a branch; using it as it is" >&2
+        return 0
+    fi
+    echo "Updating themes/ from ${current:0:7} to the pinned ${pinned:0:7}"
+    git -C "$ROOT" submodule update --init themes ||
+        echo "warning: couldn't move themes/ to the pinned ${pinned:0:7}; using ${current:0:7}" >&2
+}
+
 # Makes themes/ ready, or prints why it can't and fails.
 ensure_themes() {
+    sync_themes
     themes_ready && return 0
-    if [[ -e "$ROOT/.git" && -f "$ROOT/.gitmodules" ]] && command -v git >/dev/null 2>&1; then
+    if themes_in_clone; then
         git -C "$ROOT" submodule update --init themes && themes_ready && return 0
         echo "Couldn't check out the themes submodule; trying the pinned release" >&2
     fi
