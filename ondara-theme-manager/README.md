@@ -18,7 +18,7 @@ refresh status and download count. Your current wallpaper and personal
 wallpapers stay in place. **Refresh Theme** in Themes reapplies your local
 template edits.
 
-The 33 built-in themes, with their palettes, wallpapers and the app
+The 34 built-in themes, with their palettes, wallpapers and the app
 templates every platform shares, come from
 [ondara-themes](https://github.com/tmac2k/ondara-themes) (the `themes/`
 submodule at the top of this repository), the same ones
