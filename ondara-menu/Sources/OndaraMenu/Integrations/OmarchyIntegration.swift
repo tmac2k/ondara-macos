@@ -15,7 +15,6 @@ final class OmarchyIntegration: ExternalThemeProvider {
     var notify: ((String, Bool) -> Void)?
     var activate: ((String) -> String?)?
     var themeGeneration: (() -> Int)?
-    var ondaraThemeNames: (() -> Set<String>)?
 
     static let root = OmarchyCategory.root
     static let official = OmarchyCategory.official
@@ -163,28 +162,12 @@ final class OmarchyIntegration: ExternalThemeProvider {
         return out
     }
 
-    /// Ondara themes built on the same palette as an official Omarchy theme,
-    /// under a name of their own: Ondara id -> Omarchy slug. (Chalk is Ondara's
-    /// own Braun-style theme, not Omarchy's White, so it is not here.)
-    private static let omarchyCounterparts: [String: String] = [
-        "lavender-dusk": "catppuccin", "lavender-dawn": "catppuccin-latte",
-        "mossbank": "everforest", "mossbank-light": "everforest-light",
-        "parchment": "flexoki-light", "ember": "gruvbox", "ember-light": "gruvbox-light",
-        "mainframe": "hackerman", "ukiyo": "kanagawa", "ukiyo-day": "kanagawa-lotus",
-        "fjord": "nord", "petal": "rose-pine", "shibuya": "tokyo-night", "shibuya-day": "tokyo-night-day",
-    ]
-
-    /// Official Omarchy themes Ondara ships its own copy of: Omarchy slug -> Ondara id.
-    private var includedOfficial: [String: String] {
-        var out: [String: String] = [:]
-        for id in ondaraThemeNames?() ?? [] { out[Self.omarchyCounterparts[id] ?? id] = id }
-        return out
-    }
-
-    /// What Import All Official Themes installs: not installed yet, and not one Ondara already includes.
+    /// What Import All Official Themes installs: not installed yet. Ondara's
+    /// themes built on an Omarchy palette have names of their own (Nord's is
+    /// Fjord) and their own wallpapers, so Omarchy's are offered beside them.
     private func officialToImport() -> [(slug: String, title: String, release: String?)] {
-        let installed = Set(records.map(\.id)), included = includedOfficial
-        return officialEntries().filter { !installed.contains("official:" + $0.slug) && included[$0.slug] == nil }
+        let installed = Set(records.map(\.id))
+        return officialEntries().filter { !installed.contains("official:" + $0.slug) }
     }
 
     /// What Import All Community Themes installs: the catalog's own themes, not installed yet.
@@ -280,7 +263,6 @@ final class OmarchyIntegration: ExternalThemeProvider {
         }
 
         let installedIDs = Set(records.map(\.id))
-        let included = includedOfficial
         for entry in officialEntries() {
             let id = "official:\(entry.slug)"
             let have = installedIDs.contains(id)
@@ -292,12 +274,6 @@ final class OmarchyIntegration: ExternalThemeProvider {
                             action: .builtin("omarchy.update:\(id)"),
                             secondary: [SecondaryAction("Apply", .builtin("omarchy.apply:\(id)"), icon: .symbol("checkmark"))],
                             hint: id == activeThemeID ? "current" : "installed", keepOpen: true, order: entry.release == nil ? 0 : 1, source: "omarchy")
-            } else if let ondaraID = included[entry.slug] {
-                let shown = ondaraID == entry.slug ? "" : " as \(OmarchyNames.display(ondaraID))"
-                item = Item(id: "omarchy-official:\(entry.slug)", title: entry.title, subtitle: "Included with Ondara\(shown) · ↩ applies it from Themes",
-                            parent: Self.official, icon: .symbol("checkmark.seal"), keywords: ["omarchy", "official", entry.slug],
-                            action: .builtin("theme.ondara:\(ondaraID)"), hint: "included", keepOpen: true,
-                            order: entry.release == nil ? 0 : 1, source: "omarchy")
             } else {
                 item = Item(id: "omarchy-official:\(entry.slug)", title: entry.title, subtitle: retired + "↩ installs and applies it",
                             parent: Self.official, icon: .symbol("arrow.down.circle"), keywords: ["omarchy", "official", entry.slug],

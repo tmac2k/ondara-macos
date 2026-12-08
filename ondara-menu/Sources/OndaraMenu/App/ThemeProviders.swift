@@ -19,9 +19,6 @@ protocol ExternalThemeProvider: AnyObject {
     /// Bumped by the launcher on every theme change, so a slow install does not
     /// override a choice made while it ran.
     var themeGeneration: (() -> Int)? { get set }
-    /// The names of Ondara's own desktop themes (`shibuya`), so an
-    /// Omarchy theme Ondara already includes is not offered twice.
-    var ondaraThemeNames: (() -> Set<String>)? { get set }
 
     /// What its background work is doing now ("Installing 3 of 18 · Nord"), or
     /// nil when there is nothing to show. Read after `onChange`.

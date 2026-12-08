@@ -221,7 +221,6 @@ final class Launcher: NSObject, NSTextFieldDelegate {
         }
         provider.activate = { [weak self] id in self?.setExternalTheme(id) }
         provider.themeGeneration = { [weak self] in self?.themeGeneration ?? 0 }
-        provider.ondaraThemeNames = { [weak self] in self.map { Set($0.ondaraThemeRows.keys) } ?? [] }
         external = provider
         if readyAt != nil { provider.start() }
     }
