@@ -12,6 +12,8 @@ theme-bg-next                # the theme's next wallpaper
 Or pick one in Ondara Menu under **Appearance › Themes** (Ctrl+Option+Shift+Space
 goes straight there), and a wallpaper under **Appearance › Backgrounds**
 (Ctrl+Option+Space). Every theme there styles every app, the menu included.
+Once you have synced a [custom theme collection](#custom-theme-collections),
+**Sync Custom Themes** in Appearance fetches it again.
 Choose **Refresh All Wallpapers** in Appearance to fetch missing images for all
 installed built-in themes from ondara-themes. The menu footer shows the
 refresh status and download count. Your current wallpaper and personal
@@ -84,6 +86,7 @@ Each is a small script in `bin/` with a `# ondara:summary=` line on top and
 | `theme-bg-refresh` | download missing wallpapers for built-in themes and refresh the menu |
 | `theme-pick`, `theme-bg-pick` | pick in the terminal: fzf with previews when installed, else a numbered menu |
 | `theme-remove <name>` | delete one of your themes |
+| `theme-sync-custom [<git-url>]` | install your custom theme collection from a git repository, and sync it again later; `--remove` takes away what it added ([below](#custom-theme-collections)) |
 | `theme-color <key>` | a color of the current theme; `--all` for the whole palette, `--file` for any colors.toml |
 | `theme-osc` | recolor the terminal you run it in through escape codes |
 | `theme-starship` | the Starship prompt for zsh in the theme's colors: `status`, `enable`, `disable`, `match on\|off`, `set <theme>`, `icons nerd\|plain`, `preview`, `list`, `apply` ([below](#starship)) |
@@ -96,6 +99,7 @@ Each is a small script in `bin/` with a `# ondara:summary=` line on top and
 | `~/.config/ondara/themes/<name>/` | your themes, and files that overlay a built-in theme of the same name |
 | `~/.config/ondara/themed/*.tpl` | your templates; they win over the built-in ones |
 | `~/.config/ondara/backgrounds/<name>/` | more wallpapers for a theme |
+| `~/.config/ondara/custom-themes-repo`, `collections/` | your custom theme collection's URL, and a record of the themes and wallpapers it added |
 | `~/.config/ondara/hooks/theme-set.d/` | scripts run after each switch, with the theme name as `$1` (see `notify.sample`) |
 | `~/.config/ondara/theme.conf` | which apps follow the theme |
 | `~/.config/ondara/current/theme/` | the current theme, every generated config in one folder |
@@ -417,6 +421,55 @@ trust, then apply the theme again; `theme-remove` removes the line with the
 folder. Bundled themes are trusted; external-provider
 themes remain restricted regardless of this list.
 
+## Custom theme collections
+
+A collection is a git repository, private or public, with an
+`ondara-themes.json` at its root listing custom themes kept in it, wallpapers
+for Ondara's own themes, and Omarchy themes on GitHub. The format is described
+in [ondara-custom-themes](https://github.com/tmac2k/ondara-custom-themes).
+
+```sh
+theme-sync-custom git@github.com:you/your-themes.git   # the first time
+theme-sync-custom                                      # again, later
+theme-sync-custom --remove                             # take it all away
+```
+
+Your collection is fetched with your own git setup (ssh keys, credential
+helpers), so an ssh URL or a private repository works; nothing prompts
+(`GIT_TERMINAL_PROMPT=0`), so an ssh key needs to be in the agent or the
+keychain. The URL is kept in `~/.config/ondara/custom-themes-repo`, and from
+then on Appearance › **Sync Custom Themes** in Ondara Menu runs it again and
+shows the result as a notification. Syncing another URL replaces the
+collection you had.
+
+- `themes[]` with a `colors.toml` become themes in
+  `~/.config/ondara/themes/<name>/` (`name` sets it, else the folder's), not
+  trusted: only the `#rrggbb` colors (and `mode`) of `colors.toml` are kept,
+  `light.mode` makes the theme light, and `backgrounds/` gives its wallpapers.
+  A name that is one of Ondara's themes, or of a theme of yours, is skipped.
+- `themes[]` with `extends` copy their `backgrounds/` into
+  `~/.config/ondara/backgrounds/<theme>/`, beside that theme's own
+  wallpapers. A wallpaper of yours with the same file name is never replaced,
+  and an `extends` naming no theme is skipped.
+- `omarchy[]` themes are fetched over HTTPS from GitHub without your git
+  config or credentials, as Ondara Menu fetches them, at `ref` if given, and
+  installed the same way: `colors.toml` (or the palette of an
+  `alacritty.toml`), `light.mode`, and `backgrounds/`. They are named after
+  `name`, or the repository (`omarchy-osaka-jade-theme` is Osaka Jade).
+
+Nothing is checked out: the files are read from git's objects (only regular
+files directly in the folders named, under 64 KB for text and 32 MB for an
+image, at most 100 images a theme), images must be PNG, JPEG or WebP by
+their contents, and nothing in a collection runs. `collections/<id>.list`
+records each theme folder and wallpaper a sync added; the next sync removes
+those the collection no longer lists, and `--remove` all of them, but a
+wallpaper you have since changed stays. When the current theme goes, Ondara
+switches to neon, as `theme-remove` does.
+
+`ondara-themes.json` is read with `osascript -l JavaScript` (always on
+macOS; `lib/collection.js`), or with `node` where there is no `osascript`
+(`ONDARA_JSON_NODE=1` forces node).
+
 ## Themes from other providers
 
 Ondara Menu keeps Omarchy themes in a library of its own and shows one with
@@ -464,6 +517,8 @@ tests/starship-test.sh
 ```
 
 Both run in a throwaway HOME, with every app reloader turned off (Starship's
-tests use a stand-in `starship`), so nothing on your Mac changes.
+tests use a stand-in `starship`), so nothing on your Mac changes. The
+custom theme collection tests use a local bare repository, and a stand-in
+`git` that clones "GitHub" repositories from local folders.
 `ONDARA_STARSHIP_SCHEMA=config-schema.json tests/starship-test.sh` also checks
 every generated key against Starship's published schema.

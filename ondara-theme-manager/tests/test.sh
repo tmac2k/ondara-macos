@@ -564,6 +564,140 @@ check "removing the current theme falls back to neon" same "$(cat "$CUR/theme.na
 check "  and the folder is gone" [ ! -e "$HOME/.config/ondara/themes/evil" ]
 check "built-in themes cannot be removed" bash -c "! '$BIN/theme-remove' ember 2>/dev/null"
 
+echo "theme-sync-custom: a custom theme collection from git"
+# The collection is a local bare repository; GitHub, for its omarchy entry,
+# is a git stand-in that clones from local folders instead.
+cfg="$HOME/.config/ondara"
+col="$WORK/collection" coll_url="$WORK/collection.git" ghfix="$WORK/github"
+real_git="$(command -v git)"
+mkdir -p "$col/themes/harbor-night/backgrounds" "$col/themes/haze-deckard/backgrounds" "$col/themes/dawn-test" \
+    "$col/themes/mine" "$col/themes/nowhere/backgrounds" "$ghfix/bin" "$ghfix/someone/omarchy-ocean-theme/backgrounds"
+cat >"$col/ondara-themes.json" <<'EOF'
+{
+  "version": 1,
+  "name": "Test collection",
+  "themes": [
+    { "path": "themes/harbor-night" },
+    { "path": "themes/dawn-test", "name": "Dawn Test" },
+    { "path": "themes/haze-deckard", "extends": "haze" },
+    { "path": "themes/nowhere", "extends": "no-such-theme" },
+    { "path": "themes/mine" },
+    { "path": "../escape" }
+  ],
+  "omarchy": [
+    { "url": "https://github.com/someone/omarchy-ocean-theme" },
+    { "name": "Ocean Pinned", "url": "https://github.com/someone/omarchy-ocean-theme", "ref": "OCEAN_SHA" },
+    { "url": "https://example.com/someone/elsewhere" }
+  ]
+}
+EOF
+printf 'background = "#102030"\nforeground = "#e0e0e0"\naccent = "#40a0ff" # blue\ncommand = "touch /tmp/ondara-pwned"\ncolor1 = "red"\n' >"$col/themes/harbor-night/colors.toml"
+printf 'command = /tmp/ondara-pwned\n' >"$col/themes/harbor-night/ghostty.conf"
+printf '#!/bin/sh\ntouch /tmp/ondara-pwned\n' >"$col/themes/harbor-night/install.sh"
+cp "$THEMES/ember/backgrounds/0-glow.png" "$col/themes/harbor-night/backgrounds/0-harbor.png"
+printf 'not an image\n' >"$col/themes/harbor-night/backgrounds/fake.png"
+ln -s /etc/passwd "$col/themes/harbor-night/backgrounds/link.png"
+ln -s ../../../../secret "$col/themes/harbor-night/colors-link.toml"
+printf 'background = "#fafafa"\nforeground = "#202020"\n' >"$col/themes/dawn-test/colors.toml"
+: >"$col/themes/dawn-test/light.mode"
+printf 'background = "#000000"\nforeground = "#ffffff"\n' >"$col/themes/mine/colors.toml"
+cp "$THEMES/ember/backgrounds/0-glow.png" "$col/themes/haze-deckard/backgrounds/deckard-one.png"
+cp "$THEMES/ember/backgrounds/1-horizon.png" "$col/themes/haze-deckard/backgrounds/deckard-two.png"
+cp "$THEMES/ember/backgrounds/1-horizon.png" "$col/themes/haze-deckard/backgrounds/clash.png"
+printf 'background = "#ffffff"\n' >"$col/themes/haze-deckard/colors.toml"
+cp "$THEMES/ember/backgrounds/0-glow.png" "$col/themes/nowhere/backgrounds/lost.png"
+# An Omarchy theme from before colors.toml: alacritty.toml, single quotes.
+printf "[colors.primary]\nbackground = '#111c18'\nforeground = '#c1c497'\n[colors.normal]\nred = \"#ff5345\"\n" \
+    >"$ghfix/someone/omarchy-ocean-theme/alacritty.toml"
+printf 'os.execute("touch /tmp/ondara-pwned")\n' >"$ghfix/someone/omarchy-ocean-theme/neovim.lua"
+cp "$THEMES/sora/backgrounds/0-sora-sky.png" "$ghfix/someone/omarchy-ocean-theme/backgrounds/1-ocean.png"
+gitq() { "$real_git" -c user.name=Test -c user.email=test@example.com -c init.defaultBranch=main -c commit.gpgsign=false "$@" >/dev/null 2>&1; }
+publish() { gitq -C "$col" add -A && gitq -C "$col" commit -m "$1" && gitq -C "$col" push --quiet origin HEAD:main; }
+ocean="$ghfix/someone/omarchy-ocean-theme"
+gitq init "$ocean" && gitq -C "$ocean" add -A && gitq -C "$ocean" commit -m theme
+# Ocean Pinned stays at that commit; the default branch moves on.
+sed -i.bak "s/OCEAN_SHA/$("$real_git" -C "$ocean" rev-parse HEAD)/" "$col/ondara-themes.json" && rm -f "$col/ondara-themes.json.bak"
+printf "[colors.primary]\nbackground = '#0a0b0c'\nforeground = '#c1c497'\n" >"$ocean/alacritty.toml"
+gitq -C "$ocean" commit -am newer
+gitq init "$col" && gitq init --bare "$coll_url" && gitq -C "$col" remote add origin "$coll_url" && publish first
+# git, with https://github.com/<o>/<r> cloned from $ghfix/<o>/<r>.
+cat >"$ghfix/bin/git" <<EOF
+#!/bin/bash
+args=()
+for arg in "\$@"; do
+    case "\$arg" in
+        https://github.com/*) arg="file://$ghfix/\${arg#https://github.com/}" ;;
+        protocol.https.allow=always) arg=protocol.file.allow=always ;;
+    esac
+    args+=("\$arg")
+done
+[[ -z "\${GIT_ALLOW_PROTOCOL:-}" ]] || export GIT_ALLOW_PROTOCOL=file
+exec "$real_git" "\${args[@]}"
+EOF
+chmod +x "$ghfix/bin/git"
+sync_custom() { PATH="$ghfix/bin:$PATH" "$BIN/theme-sync-custom" "$@"; }
+mkdir -p "$cfg/themes/mine" "$cfg/backgrounds/haze"
+printf 'background = "#123123"\nforeground = "#ffffff"\n' >"$cfg/themes/mine/colors.toml"
+cp "$THEMES/ember/backgrounds/0-glow.png" "$cfg/backgrounds/haze/clash.png"
+"$BIN/theme-set" haze >/dev/null 2>&1
+sync_custom "$coll_url" >"$WORK/out" 2>"$WORK/err"
+check "syncs" same "$?" 0
+check "  and says what it added" has "$WORK/out" "Custom themes synced: 4 themes and 2 wallpapers added."
+check "remembers the URL" same "$(cat "$cfg/custom-themes-repo")" "$coll_url"
+check "a new theme from colors.toml" bash -c "'$BIN/theme-list' | grep -qx 'Harbor Night'"
+check "  keeps only #rrggbb colors" same "$(cat "$cfg/themes/harbor-night/colors.toml")" 'background = "#102030"
+foreground = "#e0e0e0"
+accent = "#40a0ff"'
+check "  and its image" same "$(ls "$cfg/themes/harbor-night/backgrounds")" 0-harbor.png
+check "  and nothing else: no scripts, configs or symlinks" same "$(cd "$cfg/themes/harbor-night" && find . | LC_ALL=C sort | tr '\n' ' ')" ". ./backgrounds ./backgrounds/0-harbor.png ./colors.toml "
+check "  and is not trusted" bash -c "! grep -qs harbor-night '$cfg/trusted-themes'"
+check "name gives the theme its name" [ -f "$cfg/themes/dawn-test/colors.toml" ]
+check "  and light.mode makes it light" has "$cfg/themes/dawn-test/colors.toml" 'mode = "light"'
+check "extends adds wallpapers to that theme" same "$(ls "$cfg/backgrounds/haze" | tr '\n' ' ')" "clash.png deckard-one.png deckard-two.png "
+check "  and none of its colors" [ ! -e "$cfg/themes/haze-deckard" -a ! -e "$cfg/themes/haze" ]
+check "  never replacing your wallpaper of the same name" cmp -s "$cfg/backgrounds/haze/clash.png" "$THEMES/ember/backgrounds/0-glow.png"
+check "  and says so" has "$WORK/err" "kept your haze wallpaper clash.png"
+check "  and they show under Backgrounds now" has "$cfg/menu/commands/themes.toml" 'title = "Deckard One"'
+check "an unknown theme to extend is skipped" has "$WORK/err" "no theme named no-such-theme"
+check "a path outside themes/ is refused" has "$WORK/err" "path must be themes/<slug>"
+check "your own theme of the same name is left alone" has "$cfg/themes/mine/colors.toml" '#123123'
+check "  and said so" has "$WORK/err" "you already have a theme named mine"
+check "an Omarchy theme from GitHub, its alacritty.toml read" has "$cfg/themes/ocean/colors.toml" 'background = "#0a0b0c"'
+check "  and at a commit given as its ref" has "$cfg/themes/ocean-pinned/colors.toml" 'background = "#111c18"'
+check "  with its wallpaper" [ -f "$cfg/themes/ocean/backgrounds/1-ocean.png" ]
+check "  and not its neovim.lua" [ ! -e "$cfg/themes/ocean/neovim.lua" ]
+check "a URL that is not GitHub is skipped" has "$WORK/err" "url must be https://github.com/"
+check "Appearance offers Sync Custom Themes" same "$(grep -A3 '^id = "ondara-theme-sync-custom"' "$cfg/menu/commands/themes.toml" | tail -n 1)" 'category = "appearance"'
+"$BIN/theme-set" harbor-night >/dev/null 2>"$WORK/err2"
+check "its theme applies" same "$(key "$THEME" background)" "#102030"
+check "  on its own wallpaper" same "$(bg)" 0-harbor.png
+# The collection drops Harbor Night and one wallpaper, and gains another.
+rm -rf "$col/themes/harbor-night" "$col/themes/haze-deckard/backgrounds/deckard-two.png"
+cp "$THEMES/sora/backgrounds/0-sora-sky.png" "$col/themes/haze-deckard/backgrounds/deckard-three.png"
+sed -i.bak '/harbor-night/d' "$col/ondara-themes.json" && rm -f "$col/ondara-themes.json.bak"
+publish second
+cp "$THEMES/sora/backgrounds/0-sora-sky.png" "$cfg/backgrounds/haze/my-own.png"
+sync_custom >"$WORK/out" 2>"$WORK/err"
+check "syncing again needs no URL" same "$?" 0
+check "  adds what is new and removes what was dropped" has "$WORK/out" "1 wallpaper added, 1 theme and 1 wallpaper removed"
+check "  the dropped theme is gone" [ ! -e "$cfg/themes/harbor-night" ]
+check "  so the current theme falls back to neon" same "$(cat "$CUR/theme.name")" neon
+check "  the dropped wallpaper is gone, the new one there" same "$(ls "$cfg/backgrounds/haze" | tr '\n' ' ')" "clash.png deckard-one.png deckard-three.png my-own.png "
+check "nothing ran" [ ! -e /tmp/ondara-pwned ]
+sync_custom "$WORK/no-such-repo.git" >"$WORK/out" 2>"$WORK/err"
+check "a URL that cannot be fetched fails" [ $? -ne 0 ]
+check "  and changes nothing" same "$(cat "$cfg/custom-themes-repo")" "$coll_url"
+check "  and keeps the themes" [ -d "$cfg/themes/ocean" ]
+printf '{"version": 2}\n' >"$col/ondara-themes.json"; publish third
+check "a manifest of another version is refused" bash -c "! PATH='$ghfix/bin:$PATH' '$BIN/theme-sync-custom' >/dev/null 2>'$WORK/err' && grep -q 'version 2' '$WORK/err'"
+sync_custom --remove >"$WORK/out" 2>"$WORK/err"
+check "--remove takes away what the collection added" has "$WORK/out" "Removed the custom themes: 3 themes and 2 wallpapers."
+check "  its themes" [ ! -e "$cfg/themes/ocean" -a ! -e "$cfg/themes/ocean-pinned" -a ! -e "$cfg/themes/dawn-test" ]
+check "  but not yours" [ -f "$cfg/themes/mine/colors.toml" -a -f "$cfg/backgrounds/haze/clash.png" -a -f "$cfg/backgrounds/haze/my-own.png" ]
+check "  and forgets the URL" [ ! -e "$cfg/custom-themes-repo" -a ! -e "$cfg/collections" ]
+check "  and the menu row" lacks "$cfg/menu/commands/themes.toml" "Sync Custom Themes"
+rm -rf "$cfg/themes/mine" "$cfg/backgrounds/haze"
+
 echo "The wallpaper from before install comes back on every Space"
 store="$WORK/Index.plist"
 python3 - "$store" <<'EOF'

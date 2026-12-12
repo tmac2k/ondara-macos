@@ -18,7 +18,8 @@ function norm(v,   h) {
     line = $0
     if (line !~ /=/) next
     key = line; sub(/[ \t]*=.*/, "", key); gsub(/[ \t"']/, "", key)
-    val = line; sub(/^[^=]*=[ \t]*/, "", val); gsub(/["']/, "", val); sub(/[ \t#].*$/, "", val)
+    # A comment starts after a space: the # of a quoted "#rrggbb" is the color's.
+    val = line; sub(/^[^=]*=[ \t]*/, "", val); sub(/[ \t]+#.*$/, "", val); gsub(/["']/, "", val); sub(/[ \t].*$/, "", val)
     c = norm(val)
     if (c != "") C[section "." key] = c
 }

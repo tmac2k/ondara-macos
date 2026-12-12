@@ -1,0 +1,402 @@
+#!/bin/bash
+# ondara:summary=Install the themes and wallpapers from your custom theme collection (a git repository).
+#
+# Usage: theme-sync-custom [<git-url>]
+#        theme-sync-custom --remove
+#   Fetches a collection (a git repository with ondara-themes.json at its root)
+#   with your own git setup, so ssh URLs and private repositories work, and
+#   adds its themes and wallpapers. The URL is remembered, so later runs need
+#   no argument; each run adds what is new and takes away what the collection
+#   no longer lists. Syncing another URL replaces the collection you had.
+#   --remove takes away everything the collection added and forgets its URL.
+#   --notify (Ondara Menu's Sync Custom Themes row) also shows a notification.
+#
+# Only colors.toml, alacritty.toml, light.mode and PNG, JPEG and WebP images
+# are read from a collection; nothing in it runs. Its themes are not trusted
+# (see theme-set), and your own files of the same name are never replaced.
+set -euo pipefail
+self="$0"; while [[ -L "$self" ]]; do link="$(readlink "$self")"; case "$link" in /*) self="$link" ;; *) self="$(dirname "$self")/$link" ;; esac; done
+source "$(dirname "$self")/../lib/common.sh"
+source "$LIB/apply.sh"
+
+usage() { die "Usage: theme-sync-custom [<git-url>] | --remove"; }
+notify=0 remove=0 url=""
+while (($#)); do
+    case "$1" in
+        -h|--help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --notify) notify=1 ;;
+        --remove) remove=1 ;;
+        -*) usage ;;
+        *) [[ -z "$url" ]] || usage; url="$1" ;;
+    esac
+    shift
+done
+
+remembered="$(head -n 1 "$CUSTOM_THEMES_REPO" 2>/dev/null || true)"
+((remove)) && [[ -z "$url" ]] && url="$remembered"
+[[ -n "$url" ]] || url="$remembered"
+if [[ -z "$url" ]]; then
+    ((remove)) && { echo "No custom theme collection to remove."; exit 0; }
+    die "theme-sync-custom: give the collection's git URL, such as git@github.com:you/your-themes.git"
+fi
+# Anything git can clone from, but never an option or a helper that runs a
+# command (git refuses ext:: itself; this says so before it tries).
+case "$url" in
+    -*|ext::*|fd::*) die "theme-sync-custom: not a repository URL: $url" ;;
+esac
+[[ "$url" != *[[:space:][:cntrl:]]* ]] || die "theme-sync-custom: a repository URL has no spaces or control characters"
+
+say() {
+    printf '%s\n' "$1" | printable
+    if ((notify)); then
+        osascript -e 'on run {messageText}' -e 'display notification messageText with title "Ondara"' \
+            -e 'end run' "$1" >/dev/null 2>&1 || true
+    fi
+}
+fail() {
+    if ((notify)); then
+        osascript -e 'on run {messageText}' -e 'display notification messageText with title "Ondara"' \
+            -e 'end run' "$1" >/dev/null 2>&1 || true
+    fi
+    die "$1"
+}
+
+COLLECTIONS="$ONDARA_CONFIG/collections"
+record_for() { printf '%s/%s.list' "$COLLECTIONS" "$(printf '%s' "$1" | shasum | cut -c1-12)"; }
+record="$(record_for "$url")"
+old_record=""
+if ((!remove)) && [[ -n "$remembered" && "$remembered" != "$url" ]]; then old_record="$(record_for "$remembered")"; fi
+
+work=""
+sync_lock="$STATE/custom-themes.lock"
+trap 'lock_release_all; if [[ -n "$work" ]]; then rm -rf -- "$work"; fi' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+mkdir -p "$STATE"
+lock_acquire "$sync_lock"
+work="$(mktemp -d "$STATE/custom-themes.XXXXXX")"
+
+# What earlier syncs added: this collection's record, and the one before it
+# when the URL changed. Lines are "theme<TAB><folder>" and
+# "background<TAB><theme><TAB><file><TAB><sha1>".
+previous="$work/previous"
+cat "$record" ${old_record:+"$old_record"} 2>/dev/null | grep -v '^#' >"$previous" || true
+added="$work/record"
+printf '# Written by theme-sync-custom: what this collection added.\n# url %s\n' "$url" >"$added"
+owns_theme() { grep -Fxq -- "theme	$1" "$previous"; }
+owned_sha() { awk -F'\t' -v t="$2" -v f="$3" '$1 == "background" && $2 == t && $3 == f { print $4; exit }' "$1"; }
+sha_of() { shasum <"$1" | cut -d ' ' -f 1; }
+
+warnings=0
+note() { warn "theme-sync-custom: $*"; warnings=$((warnings + 1)); }
+
+# --- reading a repository without checking it out ------------------------------
+# Blobs are read with ls-tree and cat-file, so symlinks, file modes, attributes,
+# filters and paths that leave the folder never matter: only regular files
+# directly in the folders named are taken.
+
+MAX_TEXT=65536
+MAX_IMAGE=$((32 * 1024 * 1024))
+MAX_IMAGES=100
+
+# Your collection: your git config (ssh, credential helpers, insteadOf), no
+# hooks, submodules or prompts.
+git_collection() {
+    GIT_TERMINAL_PROMPT=0 GIT_LFS_SKIP_SMUDGE=1 git -c core.hooksPath=/dev/null -c core.fsmonitor=false \
+        -c submodule.recurse=false -c core.symlinks=false -c protocol.ext.allow=never "$@" </dev/null
+}
+
+# Someone else's public Omarchy theme: HTTPS only, and none of your git config
+# or credentials, the way Ondara Menu fetches them.
+git_public() {
+    (
+        for var in $(compgen -e | grep '^GIT_' || true); do unset "$var"; done
+        export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=/usr/bin/false GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
+            GIT_LFS_SKIP_SMUDGE=1 GIT_ALLOW_PROTOCOL=https
+        git -c core.hooksPath=/dev/null -c protocol.allow=never -c protocol.https.allow=always \
+            -c submodule.recurse=false -c core.symlinks=false -c core.fsmonitor=false \
+            -c credential.helper= -c http.followRedirects=initial "$@" </dev/null
+    )
+}
+
+# clone <git function> <url> <ref or -> <dest>: prints the tree-ish to read.
+# Nothing is checked out, and only the blobs read are fetched (a repository
+# of a hundred themes costs one theme's files).
+clone() {
+    local gitfn="$1" from="$2" ref="$3" dest="$4" args=(clone --quiet --depth 1 --filter=blob:none --no-checkout --no-tags --single-branch)
+    if [[ "$ref" =~ ^[0-9a-f]{40}$ ]]; then
+        with_timeout 300 "$gitfn" "${args[@]}" -- "$from" "$dest" >/dev/null 2>"$dest.err" \
+            && with_timeout 300 "$gitfn" -C "$dest" fetch --quiet --depth 1 --filter=blob:none origin "$ref" >/dev/null 2>>"$dest.err" \
+            && printf 'FETCH_HEAD'
+    else
+        [[ "$ref" == - ]] || args+=(--branch "$ref")
+        with_timeout 300 "$gitfn" "${args[@]}" -- "$from" "$dest" >/dev/null 2>"$dest.err" && printf 'HEAD'
+    fi
+}
+
+# entries <git function> <repo> <tree-ish>: "<mode> <size> <object> <name>"
+# per regular file or folder; a name with a tab or newline is left out.
+entries() {
+    local line meta name mode type object size
+    "$1" -C "$2" ls-tree -z -l "$3" 2>/dev/null | while IFS= read -r -d '' line; do
+        meta="${line%%$'\t'*}"; name="${line#*$'\t'}"
+        [[ "$name" != *[[:cntrl:]]* && "$name" != */* ]] || continue
+        read -r mode type object size <<<"$meta"
+        case "$mode" in 100644|100755|040000) printf '%s %s %s %s\n' "$mode" "$size" "$object" "$name" ;; esac
+    done
+}
+
+# export_theme <git function> <repo> <tree-ish>:<folder> <dest> <label>: copies the
+# folder's allowed files into <dest>: colors.toml, alacritty.toml and
+# light.mode under 64 KB, and up to 100 images from backgrounds/.
+export_theme() {
+    local gitfn="$1" repo="$2" tree="$3" dest="$4" mode size object name count=0 skipped=0 lower sub="$3/backgrounds" label="$5"
+    [[ "$tree" != *: ]] || sub="${tree}backgrounds"
+    mkdir -p "$dest"
+    while read -r mode size object name; do
+        case "$name" in
+            colors.toml|alacritty.toml|light.mode)
+                [[ "$mode" != 040000 && "$size" =~ ^[0-9]+$ ]] && ((size <= MAX_TEXT)) || continue
+                "$gitfn" -C "$repo" cat-file blob "$object" >"$dest/$name" ;;
+        esac
+    done < <(entries "$gitfn" "$repo" "$tree")
+    entries "$gitfn" "$repo" "$tree" >"$dest.entries"
+    awk '$1 == "040000" && $4 == "backgrounds" && NF == 4 { found = 1 } END { exit !found }' "$dest.entries" || return 0
+    mkdir -p "$dest/backgrounds"
+    while read -r mode size object name; do
+        lower="$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')"
+        [[ "$mode" != 040000 && "$name" != .* ]] || continue
+        case "$lower" in *.png|*.jpg|*.jpeg|*.webp) ;; *) continue ;; esac
+        if ! [[ "$size" =~ ^[0-9]+$ ]] || ((size == 0 || size > MAX_IMAGE || count >= MAX_IMAGES)); then
+            skipped=$((skipped + 1)); continue
+        fi
+        "$gitfn" -C "$repo" cat-file blob "$object" >"$dest/backgrounds/$name"
+        # Checked by its bytes, so a Git LFS pointer or a renamed file is not kept.
+        case "$(file -b --mime-type "$dest/backgrounds/$name" 2>/dev/null)" in
+            image/png|image/jpeg|image/webp) count=$((count + 1)) ;;
+            *) rm -f -- "$dest/backgrounds/$name"; skipped=$((skipped + 1)) ;;
+        esac
+    done < <(entries "$gitfn" "$repo" "$sub")
+    rmdir "$dest/backgrounds" 2>/dev/null || true
+    ((skipped == 0)) || note "$label: skipped $skipped background(s) that are not PNG, JPEG or WebP images, or are too large"
+}
+
+# make_colors <folder> <label>: keeps only "key = "#rrggbb"" lines (and mode)
+# of its colors.toml, or of one made from alacritty.toml; light.mode becomes
+# mode = "light". Fails when there is no background and foreground.
+make_colors() {
+    local dir="$1" label="$2"
+    if [[ ! -s "$dir/colors.toml" && -s "$dir/alacritty.toml" ]]; then import_alacritty "$dir"; fi
+    rm -f -- "$dir/alacritty.toml"
+    if [[ ! -s "$dir/colors.toml" ]]; then note "$label has no colors.toml; skipped"; return 1; fi
+    LC_ALL=C grep -E '^[[:space:]]*([A-Za-z0-9_]+[[:space:]]*=[[:space:]]*["'"'"']#[0-9A-Fa-f]{6}["'"'"']|mode[[:space:]]*=[[:space:]]*"(dark|light)")[[:space:]]*(#.*)?$' \
+        "$dir/colors.toml" | sed 's/[[:space:]]*#[^"'"'"']*$//' >"$dir/colors.kept" || true
+    if [[ -e "$dir/light.mode" ]] && ! grep -q '^[[:space:]]*mode[[:space:]]*=' "$dir/colors.kept"; then
+        { printf 'mode = "light"\n'; cat "$dir/colors.kept"; } >"$dir/colors.toml"
+    else
+        mv -f "$dir/colors.kept" "$dir/colors.toml"
+    fi
+    rm -f -- "$dir/colors.kept" "$dir/light.mode"
+    if ! grep -Eq '^[[:space:]]*(background|bg)[[:space:]]*=' "$dir/colors.toml" \
+        || ! grep -Eq '^[[:space:]]*(foreground|fg)[[:space:]]*=' "$dir/colors.toml"; then
+        note "$label needs #rrggbb background and foreground colors; skipped"
+        return 1
+    fi
+}
+
+# --- fetching -------------------------------------------------------------------
+
+# Staged themes: "<kind><TAB><folder or theme><TAB><staged folder>".
+staged="$work/staged"
+: >"$staged"
+claimed=" "
+keep_previous_theme() { if owns_theme "$1"; then printf 'theme\t%s\n' "$1" >>"$added"; claimed="$claimed$1 "; fi; }
+
+if ((!remove)); then
+    printf 'Fetching %s…\n' "$url" | printable
+    repo="$work/collection"
+    tree="$(clone git_collection "$url" - "$repo")" || {
+        sed 's/^/  /' "$repo.err" | printable >&2
+        fail "Could not fetch the custom theme collection $url. Check the URL and that git can reach it (ssh keys or credentials)."
+    }
+    manifest_object=""
+    while read -r mode size object name; do
+        [[ "$name" == ondara-themes.json && "$mode" != 040000 && "$size" -le 1048576 ]] && manifest_object="$object"
+    done < <(entries git_collection "$repo" "$tree")
+    [[ -n "$manifest_object" ]] || fail "$url has no ondara-themes.json at its root, so it is not a custom theme collection."
+    git_collection -C "$repo" cat-file blob "$manifest_object" >"$work/ondara-themes.json"
+    if command -v osascript >/dev/null 2>&1 && [[ -z "${ONDARA_JSON_NODE:-}" ]]; then
+        osascript -l JavaScript "$LIB/collection.js" manifest "$work/ondara-themes.json" >"$work/entries" 2>"$work/json.err" \
+            || fail "ondara-themes.json could not be read: $(tail -n 1 "$work/json.err")"
+    else
+        # Not macOS (the tests on Linux): the same reader under node.
+        node "$LIB/collection.js" manifest "$work/ondara-themes.json" >"$work/entries" 2>"$work/json.err" \
+            || fail "ondara-themes.json could not be read: $(tail -n 1 "$work/json.err")"
+    fi
+
+    index=0
+    while IFS=$'\t' read -r kind a b c d; do
+        index=$((index + 1))
+        case "$kind" in
+            warn) note "$a" ;;
+            theme)
+                folder="$b"
+                if builtin_theme_dir "$folder" >/dev/null; then note "$a: $folder is one of Ondara's own themes; give it another name; skipped"; continue; fi
+                [[ "$claimed" != *" $folder "* ]] || { note "$a: another entry is already named $folder; skipped"; continue; }
+                dest="$work/stage-$index"
+                export_theme git_collection "$repo" "$tree:$a" "$dest" "$a"
+                if make_colors "$dest" "$a"; then
+                    printf 'theme\t%s\t%s\n' "$folder" "$dest" >>"$staged"; claimed="$claimed$folder "
+                else
+                    keep_previous_theme "$folder"
+                fi
+                ;;
+            extends)
+                dest="$work/stage-$index"
+                export_theme git_collection "$repo" "$tree:$a" "$dest" "$a"
+                rm -f -- "$dest/colors.toml" "$dest/alacritty.toml" "$dest/light.mode"
+                printf 'extends\t%s\t%s\n' "$b" "$dest" >>"$staged"
+                ;;
+            omarchy)
+                folder="$d"
+                if builtin_theme_dir "$folder" >/dev/null; then note "$a: $folder is one of Ondara's own themes; give it another name; skipped"; continue; fi
+                [[ "$claimed" != *" $folder "* ]] || { note "$a: another entry is already named $folder; skipped"; continue; }
+                shown="$a"; [[ "$c" == - ]] || shown="$a/$c"
+                printf '  %s\n' "$shown" | printable
+                theme_repo="$work/omarchy-$index"
+                if ! theme_tree="$(clone git_public "$a" "$b" "$theme_repo")"; then
+                    note "could not fetch $a$([[ "$b" == - ]] || printf ' at %s' "$b"); $(owns_theme "$folder" && echo 'kept the copy you have' || echo skipped)"
+                    keep_previous_theme "$folder"; continue
+                fi
+                [[ "$c" == - ]] || theme_tree="$theme_tree:$c"
+                [[ "$theme_tree" == *:* ]] || theme_tree="$theme_tree:"
+                dest="$work/stage-$index"
+                export_theme git_public "$theme_repo" "$theme_tree" "$dest" "$shown"
+                rm -rf -- "$theme_repo"
+                if make_colors "$dest" "$shown"; then
+                    printf 'theme\t%s\t%s\n' "$folder" "$dest" >>"$staged"; claimed="$claimed$folder "
+                else
+                    keep_previous_theme "$folder"
+                fi
+                ;;
+        esac
+    done <"$work/entries"
+fi
+
+# --- installing -----------------------------------------------------------------
+
+lock_acquire
+themes_added=0 themes_removed=0 images_added=0 images_removed=0 current_changed=0
+current="$(current_name || true)"
+mkdir -p "$USER_THEMES" "$COLLECTIONS"
+
+while IFS=$'\t' read -r kind folder dest; do
+    [[ "$kind" == theme ]] || continue
+    target="$USER_THEMES/$folder"
+    if [[ -e "$target" || -L "$target" ]] && ! owns_theme "$folder"; then
+        note "you already have a theme named $folder; the collection's is skipped"
+        continue
+    fi
+    [[ -e "$target" ]] || themes_added=$((themes_added + 1))
+    if [[ "$folder" == "$current" ]] && ! cmp -s "$dest/colors.toml" "$target/colors.toml"; then current_changed=1; fi
+    if [[ "$folder" == "$current" ]] && [[ "$(cd "$dest" && find backgrounds -type f 2>/dev/null | sort)" != "$(cd "$target" 2>/dev/null && find backgrounds -type f 2>/dev/null | sort)" ]]; then
+        current_changed=1
+    fi
+    rm -rf -- "$USER_THEMES/.sync-$folder"
+    mv "$dest" "$USER_THEMES/.sync-$folder"
+    rm -rf -- "$target"
+    mv "$USER_THEMES/.sync-$folder" "$target"
+    theme_forget_trust "$target"
+    printf 'theme\t%s\n' "$folder" >>"$added"
+done <"$staged"
+
+# Wallpapers added to a theme, which must exist by now (Ondara's or yours).
+while IFS=$'\t' read -r kind theme dest; do
+    [[ "$kind" == extends ]] || continue
+    if ! theme_names | grep -Fxq -- "$theme"; then
+        note "extends: there is no theme named $theme; its wallpapers are skipped"
+        continue
+    fi
+    for image in "$dest"/backgrounds/*; do
+        [[ -f "$image" ]] || continue
+        name="${image##*/}" target="$USER_BACKGROUNDS/$theme/${image##*/}"
+        sha="$(sha_of "$image")"
+        if [[ -e "$target" || -L "$target" ]]; then
+            had="$(owned_sha "$previous" "$theme" "$name")"
+            if [[ -n "$had" && ! -L "$target" && -f "$target" && "$(sha_of "$target")" == "$had" ]]; then
+                [[ "$had" == "$sha" ]] || cp -f -- "$image" "$target"
+                printf 'background\t%s\t%s\t%s\n' "$theme" "$name" "$sha" >>"$added"
+            elif [[ -z "$had" && ! -L "$target" && -f "$target" && "$(sha_of "$target")" == "$sha" ]]; then
+                :   # yours already, the same picture
+            else
+                note "kept your $theme wallpaper $name; the collection's is skipped"
+            fi
+            continue
+        fi
+        mkdir -p "$USER_BACKGROUNDS/$theme"
+        cp -- "$image" "$target"
+        images_added=$((images_added + 1))
+        printf 'background\t%s\t%s\t%s\n' "$theme" "$name" "$sha" >>"$added"
+    done
+done <"$staged"
+
+# What earlier syncs added that this one did not: gone from the collection.
+while IFS=$'\t' read -r kind a b c; do
+    case "$kind" in
+        theme)
+            grep -Fxq -- "theme	$a" "$added" && continue
+            target="$USER_THEMES/$a"
+            [[ -e "$target" || -L "$target" ]] || continue
+            theme_forget_trust "$target"
+            if [[ -L "$target" ]]; then rm -f -- "$target"; else rm -rf -- "$target"; fi
+            themes_removed=$((themes_removed + 1))
+            ;;
+        background)
+            [[ -n "$(owned_sha "$added" "$a" "$b")" ]] && continue
+            target="$USER_BACKGROUNDS/$a/$b"
+            # Only the picture the collection put there; one you changed stays.
+            [[ -f "$target" && ! -L "$target" && "$(sha_of "$target")" == "$c" ]] || continue
+            rm -f -- "$target"
+            rmdir "$USER_BACKGROUNDS/$a" 2>/dev/null || true
+            images_removed=$((images_removed + 1))
+            ;;
+    esac
+done <"$previous"
+
+if ((remove)); then
+    rm -f -- "$record"
+    [[ "$url" != "$remembered" ]] || rm -f -- "$CUSTOM_THEMES_REPO"
+else
+    mv -f "$added" "$record"
+    [[ -z "$old_record" ]] || rm -f -- "$old_record"
+    printf '%s\n' "$url" >"$CUSTOM_THEMES_REPO.tmp"
+    mv -f "$CUSTOM_THEMES_REPO.tmp" "$CUSTOM_THEMES_REPO"
+fi
+rmdir "$COLLECTIONS" 2>/dev/null || true
+write_menu_commands
+lock_release
+lock_release "$sync_lock"
+write_menu_previews >/dev/null 2>&1 || true
+
+plural() { if (($1 == 1)); then printf '1 %s' "$2"; else printf '%d %ss' "$1" "$2"; fi; }
+if ((remove)); then
+    message="Removed the custom themes: $(plural "$themes_removed" theme) and $(plural "$images_removed" wallpaper)."
+else
+    message="Custom themes synced: $(plural "$themes_added" theme) and $(plural "$images_added" wallpaper) added"
+    ((themes_removed + images_removed == 0)) || message="$message, $(plural "$themes_removed" theme) and $(plural "$images_removed" wallpaper) removed"
+    message="$message."
+fi
+((warnings == 0)) || message="$message ($(plural "$warnings" warning); see above)"
+say "$message"
+
+# The current theme: gone falls back as theme-remove does; changed is applied
+# again; a wallpaper taken away is replaced by the theme's default.
+[[ -n "$current" ]] && ! current_is_external || exit 0
+if ! theme_exists "$current"; then
+    exec "$ONDARA_THEME_ROOT/bin/theme-set" "$DEFAULT_THEME" >/dev/null
+fi
+showing="$(readlink "$BG_LINK" 2>/dev/null || true)"
+if [[ -n "$showing" && ! -e "$showing" ]]; then
+    exec "$ONDARA_THEME_ROOT/bin/theme-set" "$current" >/dev/null
+fi
+if ((current_changed)); then exec "$ONDARA_THEME_ROOT/bin/theme-refresh" >/dev/null; fi

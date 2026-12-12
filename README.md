@@ -82,6 +82,11 @@ Light, and more; 34 in all). Ondara Menu can also install the rest of
 (Appearance › Import Omarchy Themes); they join Ondara's own under Appearance › Themes.
 Use **Appearance › Refresh All Wallpapers** to download new wallpapers
 for the built-in themes while keeping your current background.
+Keep your own themes in a git repository (a
+[custom theme collection](ondara-theme-manager/README.md#custom-theme-collections),
+private if you like) and install them with
+`theme-sync-custom git@github.com:you/your-themes.git`; after that,
+**Appearance › Sync Custom Themes** fetches it again.
 
 ---
 

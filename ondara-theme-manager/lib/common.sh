@@ -41,6 +41,9 @@ EXTERNAL_FILE="$CURRENT/theme.external"
 NATIVE_FILE="$CURRENT/native.name"
 BG_LINK="$CURRENT/background"
 MENU_COMMANDS="$ONDARA_CONFIG/menu/commands/themes.toml"
+# The git URL of your custom theme collection, once theme-sync-custom has
+# synced it; collections/ records what it added.
+CUSTOM_THEMES_REPO="$ONDARA_CONFIG/custom-themes-repo"
 # Each theme's Ondara Menu colors, which the launcher shows while its row is selected.
 MENU_PREVIEWS="$ONDARA_CONFIG/menu/theme-previews"
 

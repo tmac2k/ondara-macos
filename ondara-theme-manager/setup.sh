@@ -5,7 +5,7 @@
 SHARE="$HOME/.local/share/ondara/theme-manager"
 BIN_DIR="$HOME/.local/bin"
 COMMANDS=(theme-set theme-refresh theme-list theme-current theme-bg-next theme-bg-set theme-bg-pick theme-bg-refresh
-          theme-pick theme-remove theme-color theme-osc theme-starship theme-vscode)
+          theme-pick theme-remove theme-color theme-osc theme-starship theme-vscode theme-sync-custom)
 # Commands an older install linked that are gone now. install.sh removes
 # their links; uninstall.sh removes them with the rest of what it recorded.
 RETIRED_COMMANDS=(theme-install)
