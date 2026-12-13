@@ -20,7 +20,7 @@ function render(ctx: Context)
     local logo = math.min(16, math.max(12, size - 8))
     local capsule = style.transparent and style.backgrounds
     return ui.row{ ui.box{ w = GAP, h = size },
-        ui.stack{ w = size, h = size, onClick = "menu apple", help = omniwm.l10n("Apple Menu"),
+        ui.stack{ w = size, h = size, onClick = "menu apple", help = "Apple Menu",
             radius = if capsule then size / 2 else 4, hover = if style.solidBlack then "#FFFFFF1F" else "foreground/0.12",
             ui.path{ w = logo, h = logo, viewBox = { 0, 0, 16, 16 }, d = LOGO, evenOdd = true,
                 fill = if style.solidBlack then "#FFFFFF" else "foreground" } } }
