@@ -80,7 +80,7 @@ parchment 5-ink-hills.jpg
 github-dark 5-nebula.jpg
 ember 6-lowpoly-bear-ridge.jpg
 ukiyo 0-0_5-dusk-wave.jpg
-night-shift cinematic-teal-lobby-wallpaper.png
+night-shift 0-0_1-glow.png
 petal 0-0_6-lowpoly-dawn-pines.jpg
 shibuya 6-lowpoly-pagoda-moon.jpg
 shibuya-day 0-0_5-rooftop-morning.jpg
