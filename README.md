@@ -7,7 +7,7 @@
 A launcher, a tiling window manager, good terminals, and one theme that
 restyles all of it at once. Removing it is just as easy.
 
-![version](https://img.shields.io/badge/version-0.1.0-7aa2f7)
+![version](https://img.shields.io/badge/version-0.1.1-7aa2f7)
 ![macOS](https://img.shields.io/badge/macOS-26%2B-black?logo=apple)
 ![status](https://img.shields.io/badge/status-alpha-e0af68)
 
@@ -113,7 +113,7 @@ Options go after a `_`. Put `ONDARA_REF` in front to choose a release
 
 ```sh
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/tmac2k/ondara-macos/main/install.sh)" _ --only core,developer
-ONDARA_REF=0.1.0 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/tmac2k/ondara-macos/main/install.sh)"
+ONDARA_REF=0.1.1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/tmac2k/ondara-macos/main/install.sh)"
 ```
 
 From a checkout, pass them to `./install.sh` directly.
@@ -246,7 +246,7 @@ scripts run them in order.
 ## Versioning
 
 Ondara follows [Semantic Versioning](https://semver.org). The current
-version is in [`VERSION`](VERSION) (0.1.0), and releases are tagged `vX.Y.Z`.
+version is in [`VERSION`](VERSION) (0.1.1), and releases are tagged `vX.Y.Z`.
 While Ondara is at **0.x**, any release can change how things behave or
 install.
 
