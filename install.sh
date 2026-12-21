@@ -50,6 +50,7 @@ ondara_fetch_and_run() {
     # Each release's source archive: "<version> <SHA-256>" (scripts/pin-release.sh adds a line).
     local releases='
 0.1.0 a09efca52c88b985212865e1a655f7743bb6e9cbed164e06480e27963c67dff3
+0.1.1 c397e431abe4f94c1a22dc66cfb9499d52226e1ce8b0cab551c03512f75bade2
 '
     dir="${ONDARA_SOURCE_DIR:-$HOME/.local/share/ondara/source}"; dir="${dir%/}"
     fail() { [[ -z "${work:-}" ]] || rm -rf -- "$work"; printf '\n  ✗ %s\n\n' "$*" >&2; exit 1; }
