@@ -53,6 +53,10 @@ final class Launcher: NSObject, NSTextFieldDelegate {
 
     /// The app that was frontmost when the launcher opened.
     private var previousApp: NSRunningApplication?
+    /// The full-screen wallpaper previews, and whether the theme manager can list wallpapers for it.
+    private let wallpaperSelector = WallpaperSelector()
+    private var canSelectWallpapers = false
+    private var wallpaperRequest = 0
     private var transientMessage: (String, NSColor)?
     private var wallpaperRefreshStatus: String?
     private(set) var runFailures: [String] = []
@@ -130,8 +134,9 @@ final class Launcher: NSObject, NSTextFieldDelegate {
         }
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, self.panel.isVisible else { return }
-                self.hide()
+                guard let self else { return }
+                self.wallpaperSelector.close()
+                if self.panel.isVisible { self.hide() }
             }
         }
     }
@@ -365,6 +370,18 @@ final class Launcher: NSObject, NSTextFieldDelegate {
             if omarchyActive, item.hint == "current" { item.hint = nil }
             return item
         }
+        canSelectWallpapers = DesktopThemes.command("theme-bg-list") != nil
+        if canSelectWallpapers {
+            // The previews take the place of the theme manager's Backgrounds list, which
+            // stays for a theme manager that cannot list wallpapers for them.
+            sources["ondara"]?.removeAll { $0.id == Self.backgroundsID || $0.parent == Self.backgroundsID }
+            sources["ondara"]?.append(Item(
+                id: "look:backgrounds", title: "Backgrounds", subtitle: "Preview the current theme's wallpapers and pick one",
+                parent: Categories.appearance, icon: .symbol("photo.on.rectangle"),
+                keywords: ["wallpaper", "background", "desktop", "preview", "choose", "pick"], action: .builtin("wallpaper.select"),
+                secondary: [SecondaryAction("Next Background", .builtin("wallpaper.next"), icon: .symbol("arrow.right.circle"))],
+                order: 1, source: "ondara"))
+        }
         // With Ondara's desktop themes, a theme always styles every app, so the
         // items for the launcher's own themes are left out.
         let appearance = SystemProvider.appearance().filter { !ondaraThemes || !SystemProvider.launcherThemeItems.contains($0.id) }
@@ -419,8 +436,11 @@ final class Launcher: NSObject, NSTextFieldDelegate {
         sources["meta"] = items
     }
 
-    /// Hide and Quit for apps that are running right now.
+    /// Hide and Quit for apps that are running right now, and Choose Wallpaper for themes.
     private func runningActions(for item: Item) -> [SecondaryAction] {
+        if canSelectWallpapers, item.parent == Categories.themes, wallpaperTheme(of: item) != nil {
+            return [SecondaryAction("Choose Wallpaper…", .builtin("wallpaper.select:\(item.id)"), icon: .symbol("photo"))]
+        }
         guard item.id.hasPrefix("app:") else { return [] }
         let bundleID = String(item.id.dropFirst(4))
         guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first else { return [] }
@@ -505,17 +525,21 @@ final class Launcher: NSObject, NSTextFieldDelegate {
     // MARK: Showing
 
     func toggle(t0: Double = Clock.now()) {
-        if panel.isVisible { hide() } else { show(t0: t0) }
+        if wallpaperSelector.isOpen { wallpaperSelector.close() }
+        else if panel.isVisible { hide() } else { show(t0: t0) }
     }
 
-    func show(category: String? = nil, query: String = "", t0: Double = Clock.now()) {
+    /// `resume` opens it where it was left: the same category, search, and row.
+    func show(category: String? = nil, query: String = "", resume: Bool = false, t0: Double = Clock.now()) {
+        wallpaperRequest += 1
+        if wallpaperSelector.isOpen { wallpaperSelector.close() }
         if panel.isVisible {
             if category != nil || !query.isEmpty { model.open(category: category, query: query); render() }
             return
         }
         previousApp = NSWorkspace.shared.frontmostApplication
         transientMessage = nil
-        if category != nil || !query.isEmpty { model.open(category: category, query: query) } else { model.reset() }
+        if category != nil || !query.isEmpty { model.open(category: category, query: query) } else if !resume { model.reset() }
         if theme.appearance == "auto", style.dark != isDark { restyle() }
 
         let screen = ScreenLocator.screen(for: store.config.display) ?? NSScreen.main
@@ -795,7 +819,7 @@ final class Launcher: NSObject, NSTextFieldDelegate {
             return
         }
         // ↩ on the theme already showing: its next wallpaper, round and round.
-        if secondary == nil, isCurrentDesktopTheme(item), let next = model.catalog.item(Self.nextBackgroundID) {
+        if secondary == nil, isCurrentDesktopTheme(item), let next = nextBackground {
             nextWallpaper(next)
             return
         }
@@ -821,6 +845,10 @@ final class Launcher: NSObject, NSTextFieldDelegate {
     private static let nextBackgroundID = "cmd:ondara-theme-bg-next"
     private static let backgroundsID = "appearance/backgrounds"
 
+    /// The theme manager's Next Background command. From its file, not the
+    /// catalog: the Backgrounds previews take that list's place in the menu.
+    private var nextBackground: Item? { store.userItems.first { $0.id == Self.nextBackgroundID } }
+
     /// A Themes row for the desktop theme on screen now: Ondara's, or an
     /// Omarchy theme that styles every app.
     private func isCurrentDesktopTheme(_ item: Item) -> Bool {
@@ -839,14 +867,100 @@ final class Launcher: NSObject, NSTextFieldDelegate {
             if let error { self.report(error, screen: self.panel.screen); return }
             // theme-bg-next marks the new one in the Backgrounds list.
             self.reloadAll(sync: true)
-            let catalog = self.model.catalog
-            let walls = catalog.children(of: Self.backgroundsID).map { catalog.items[$0] }.filter { $0.id != Self.nextBackgroundID && $0.kind != .category }
+            let walls = self.store.userItems.filter { $0.parent == Self.backgroundsID && $0.id != Self.nextBackgroundID && $0.kind != .category }
+                .sorted { $0.order < $1.order }
             if let n = walls.firstIndex(where: { $0.hint == "current" }) {
                 self.transientMessage = ("Wallpaper \(n + 1) of \(walls.count) · \(walls[n].title)   ↩ next", self.style.muted)
             } else {
                 self.transientMessage = ("Next wallpaper", self.style.muted)
             }
             if self.panel.isVisible { self.render() }
+        }
+    }
+
+    /// A theme whose wallpapers can be previewed.
+    private enum WallpaperTheme {
+        case ondara(name: String)
+        case external(id: String)
+    }
+
+    /// The desktop theme a Themes row applies, if picking it styles the desktop.
+    private func wallpaperTheme(of item: Item) -> WallpaperTheme? {
+        if let name = Self.ondaraThemeName(item) { return .ondara(name: name) }
+        if let external, item.source == external.id.rawValue, themesDesktop, case .builtin(let action) = item.action {
+            let prefix = external.id.rawValue + ".apply:"
+            if action.hasPrefix(prefix) { return .external(id: String(action.dropFirst(prefix.count))) }
+        }
+        return nil
+    }
+
+    /// `open --category appearance/backgrounds`, which shortcuts use, still goes to
+    /// Backgrounds now that it is previews and not a list; again closes them.
+    /// False for any other category, and when the list is there to open.
+    func openBackgrounds(_ category: String) -> Bool {
+        guard category == Self.backgroundsID, canSelectWallpapers else { return false }
+        if wallpaperSelector.isOpen { wallpaperSelector.close(); return true }
+        if panel.isVisible { hide() }
+        selectWallpaper(item: nil)
+        return true
+    }
+
+    /// Previews wallpapers full screen: those of a Themes row, or (nil) of the
+    /// theme on screen. ↩ switches to that theme with the one picked; esc comes
+    /// back to the launcher.
+    private func selectWallpaper(item: Item?) {
+        let current = item == nil || item?.hint == "current"
+        let theme = item.flatMap(wallpaperTheme)
+        var args: [String] = [], look = style, name = self.theme.name
+        if let item, let theme, !current {
+            name = item.title
+            var preview: Theme?
+            switch theme {
+            case .ondara(let id):
+                args = [id]
+                preview = ondaraPreview(for: item)
+            case .external(let id):
+                guard let external, let desktop = external.desktopTheme(for: id) else { return }
+                args = ["--external", desktop.folder, desktop.name]
+                preview = external.previewTheme(forItem: item.id, base: Launcher.defaultTheme)
+            }
+            if let preview { look = Style(theme: preview, dark: preview.appearance == "auto" ? isDark : preview.appearance == "dark") }
+        } else if let row = model.catalog.children(of: Categories.themes).map({ model.catalog.items[$0] }).first(where: { $0.hint == "current" }) {
+            name = row.title
+        }
+        guard let screen = (panel.isVisible ? panel.screen : nil) ?? ScreenLocator.screen(for: store.config.display) ?? NSScreen.main else { return }
+        let keymap = self.keymap, title = name, shownStyle = look
+        wallpaperRequest += 1
+        let request = wallpaperRequest
+        DesktopThemes.wallpapers(args) { [weak self] wallpapers, error in
+            // The launcher was opened again, or another list was asked for, meanwhile.
+            guard let self, request == self.wallpaperRequest else { return }
+            guard error == nil, !wallpapers.isEmpty else {
+                self.report(error ?? "\(title) has no wallpapers", screen: screen)
+                return
+            }
+            self.wallpaperSelector.open(wallpapers, themeName: title, style: shownStyle, keymap: keymap, on: screen, onChoose: { [weak self] wallpaper in
+                self?.useWallpaper(wallpaper, theme: current ? nil : theme, title: title, screen: screen)
+            }, onBack: { [weak self] in
+                self?.show(resume: true)
+                self?.syncPreview()
+            })
+        }
+    }
+
+    /// Shows a wallpaper, switching to its theme first unless that is the one on screen (nil).
+    private func useWallpaper(_ wallpaper: Wallpaper, theme: WallpaperTheme?, title: String, screen: NSScreen) {
+        switch theme {
+        case nil:
+            guard let bin = DesktopThemes.command("theme-bg-set") else { return }
+            Executor.run(.exec(path: bin, args: [wallpaper.path]), title: "Wallpaper \(wallpaper.title)") { [weak self] error in
+                if let error { self?.report(error, screen: screen) }
+            }
+        case .ondara(let name):
+            guard let bin = DesktopThemes.themeSet else { return }
+            applyOndaraTheme(name: name, title: title, action: .exec(path: bin, args: [name, "--background", wallpaper.path]))
+        case .external(let id):
+            if let error = setExternalTheme(id, wallpaper: wallpaper.path) { report(error, screen: screen) }
         }
     }
 
@@ -945,6 +1059,11 @@ final class Launcher: NSObject, NSTextFieldDelegate {
             return true
         case "quit":
             NSApp.terminate(nil)
+        case "wallpaper.select":
+            selectWallpaper(item: arg.isEmpty ? nil : model.catalog.item(arg))
+        case "wallpaper.next":
+            if let next = nextBackground { nextWallpaper(next) }
+            return true
         case "theme.set":
             setTheme(arg)
             return true
@@ -1065,7 +1184,7 @@ final class Launcher: NSObject, NSTextFieldDelegate {
     /// Applies one of the external provider's themes and remembers it.
     /// Returns an error message; the current theme stays when it fails.
     @discardableResult
-    func setExternalTheme(_ id: String) -> String? {
+    func setExternalTheme(_ id: String, wallpaper: String? = nil) -> String? {
         guard let external else { return "The Omarchy integration is turned off ([omarchy] enabled = false in config.toml)" }
         switch external.theme(for: id, base: Launcher.defaultTheme) {
         case .failure(let error):
@@ -1080,7 +1199,7 @@ final class Launcher: NSObject, NSTextFieldDelegate {
             restyle()
             refreshStaticSources()
             rebuild()
-            applyToDesktop(id)
+            applyToDesktop(id, wallpaper: wallpaper)
             return nil
         }
     }
@@ -1093,14 +1212,14 @@ final class Launcher: NSObject, NSTextFieldDelegate {
     /// Hands an external theme to the theme manager so every app, the
     /// wallpaper, and light/dark mode follow it. In the background; the
     /// launcher already shows it.
-    private func applyToDesktop(_ id: String) {
+    private func applyToDesktop(_ id: String, wallpaper: String? = nil) {
         guard themesDesktop, let external, let desktop = external.desktopTheme(for: id) else { return }
         // Installed before its wallpapers were kept, or they failed to download:
         // fetch them now; the theme is applied again when they arrive.
         external.completeForDesktop(id)
         let generation = themeGeneration
         hud.update("theme", title: "Theme", message: "Applying \(desktop.label) to every app…", style: style)
-        DesktopThemes.applyExternal(folder: desktop.folder, name: desktop.name, label: desktop.label) { [weak self] error in
+        DesktopThemes.applyExternal(folder: desktop.folder, name: desktop.name, label: desktop.label, wallpaper: wallpaper) { [weak self] error in
             guard let self else { return }
             // A theme picked since then has the box now.
             guard generation == self.themeGeneration else { return }

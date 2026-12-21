@@ -1,8 +1,8 @@
 #!/bin/bash
 # ondara:summary=Switch every themed app, and the wallpaper, to a theme.
 #
-# Usage: theme-set <name>
-#        theme-set --external <folder> <name> [<label>]
+# Usage: theme-set <name> [--background <image>]
+#        theme-set --external <folder> <name> [<label>] [--background <image>]
 #        theme-set --native
 #   The name as theme-list shows it ("Shibuya Day") or as its folder (shibuya-day).
 #   --external applies a theme folder kept elsewhere (Ondara Menu's Omarchy
@@ -10,6 +10,7 @@
 #   used, in place. <name> must not be one of Ondara's themes.
 #   --native goes back to the last of Ondara's own themes; nothing happens when
 #   one is already showing.
+#   --background shows that image in place of the wallpaper the theme starts on.
 #   SKIP_BACKGROUND=1 keeps the current wallpaper (theme-refresh sets it).
 #
 # The theme is staged in ~/.config/ondara/current/next-theme, its configs are
@@ -21,8 +22,23 @@ self="$0"; while [[ -L "$self" ]]; do link="$(readlink "$self")"; case "$link" i
 source "$(dirname "$self")/../lib/common.sh"
 source "$LIB/apply.sh"
 
+BACKGROUND=""
+args=()
+while (($#)); do
+    case "$1" in
+        --background)
+            [[ "${2:-}" == /* ]] || die "theme-set: --background needs an absolute image path"
+            [[ -f "$2" ]] && is_image "$2" || die "theme-set: not an image: $2"
+            BACKGROUND="$2"; shift 2
+            ;;
+        *) args+=("$1"); shift ;;
+    esac
+done
+# An empty array counts as unset in Bash 3.2.
+set -- ${args[@]+"${args[@]}"}
+
 case "${1:-}" in
-    -h|--help|"") sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; [[ -n "${1:-}" ]]; exit ;;
+    -h|--help|"") sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; [[ -n "${1:-}" ]]; exit ;;
 esac
 EXTERNAL_FOLDER=""
 case "$1" in
@@ -71,7 +87,8 @@ fi
 if [[ -n "$EXTERNAL_FOLDER" ]]; then stage_external "$EXTERNAL_FOLDER" "${THEME_LABEL:-$name}"; else stage_theme "$name"; fi
 render_templates "$NEXT_DIR" "$name"
 swap_theme "$name"
-[[ "${SKIP_BACKGROUND:-0}" == 1 ]] || set_background "$name"
+if [[ -n "$BACKGROUND" ]]; then show_background "$BACKGROUND"
+elif [[ "${SKIP_BACKGROUND:-0}" != 1 ]]; then set_background "$name"; fi
 write_menu_commands
 printf '%s\n' "$ticket" >"$STATE/applied"
 lock_release

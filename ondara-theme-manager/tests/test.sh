@@ -118,6 +118,23 @@ check "  and points current/background at it" same "$(readlink "$CUR/background"
 "$BIN/theme-bg-next" >/dev/null
 check "cycling from another theme's image starts at the default" same "$(bg)" 6-lowpoly-hill-village.jpg
 
+echo "theme-bg-list and theme-set --background, for Ondara Menu's wallpaper selector"
+"$BIN/theme-set" lavender-dawn >/dev/null
+"$BIN/theme-bg-list" >"$WORK/list"
+check "lists every wallpaper in theme-bg-next's order" same "$(cut -f1 "$WORK/list" | sed 's|.*/||')" "$latte_bgs"
+check "  with a title" same "$(awk -F'\t' '$1 ~ /6-lowpoly-hill-village.jpg$/ { print $2 }' "$WORK/list")" "Lowpoly Hill Village"
+check "  and marks the one showing" same "$(awk -F'\t' '$3 == "start" { print $1 }' "$WORK/list")" "$(readlink "$CUR/background")"
+"$BIN/theme-bg-list" ukiyo >"$WORK/list"
+check "another theme's: marks the one it starts on" same "$(awk -F'\t' '$3 == "start" { print $1 }' "$WORK/list")" "$THEMES/ukiyo/backgrounds/0-0_5-dusk-wave.jpg"
+check "  and changes nothing" same "$(cat "$CUR/theme.name")" lavender-dawn
+check "an unknown theme is refused" bash -c "! '$BIN/theme-bg-list' nope 2>/dev/null"
+"$BIN/theme-set" ukiyo --background "$THEMES/ukiyo/backgrounds/5-ink-crane.jpg.missing" >/dev/null 2>&1
+check "theme-set --background refuses a missing image before switching" same "$(cat "$CUR/theme.name")" lavender-dawn
+picked="$(cut -f1 "$WORK/list" | tail -n 1)"
+"$BIN/theme-set" ukiyo --background "$picked" >/dev/null
+check "theme-set --background switches theme" same "$(cat "$CUR/theme.name")" ukiyo
+check "  and shows that wallpaper" same "$(readlink "$CUR/background")" "$picked"
+
 echo "4. your ghostty.conf in a theme wins, and theme-refresh keeps the wallpaper"
 "$BIN/theme-set" lavender-dusk >/dev/null
 "$BIN/theme-bg-set" "$THEMES/lavender-dusk/backgrounds/1-horizon.png"
@@ -372,6 +389,7 @@ check "its ghostty.conf is not" lacks "$THEME/ghostty.conf" "ondara-pwned"
 check "its neovim.lua is not" lacks "$THEME/neovim.lua" "ondara-pwned"
 check "Neovim gets the ondara colorscheme in its colors" has "$THEME/neovim-colors.lua" "#eff1f5"
 check "the wallpaper is its first, used in place" same "$(readlink "$CUR/background")" "$ext/backgrounds/0-one.png"
+check "theme-bg-list lists a folder kept elsewhere" same "$("$BIN/theme-bg-list" --external "$ext" omarchy-other | cut -f1 | tail -n 1)" "$ext/backgrounds/1-two.png"
 check "theme.external records it" same "$(cut -f1,2 "$CUR/theme.external")" "omarchy-tokyo-test	Tokyo Test"
 check "theme-current shows the label" same "$("$BIN/theme-current")" "Tokyo Test"
 "$BIN/theme-bg-next" >/dev/null

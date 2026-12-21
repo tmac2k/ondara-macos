@@ -15,6 +15,7 @@ extension Launcher {
         case "open":
             let category = option("--category", in: args) ?? option("--path", in: args)
             let query = option("--query", in: args) ?? ""
+            if let category, openBackgrounds(category) { return .ok() }
             if let category, model.catalog.item(category) == nil { return .fail("no category '\(category)'. Run `ondara-menu commands list --categories`", status: 2) }
             show(category: category, query: query)
             return .ok()

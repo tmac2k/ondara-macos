@@ -1,0 +1,43 @@
+#!/bin/bash
+# ondara:summary=List a theme's wallpapers, in the order theme-bg-next goes through them.
+#
+# Usage: theme-bg-list [<theme>]
+#        theme-bg-list --external <folder> <name>
+#   The current theme's wallpapers, or those of the theme named. --external
+#   lists a theme folder kept elsewhere, as theme-set --external shows it.
+#   One line each: path, title, and "start" for the one showing now (or, for
+#   another theme, the one it starts on), separated by tabs. Ondara Menu's
+#   wallpaper selector reads this.
+set -euo pipefail
+self="$0"; while [[ -L "$self" ]]; do link="$(readlink "$self")"; case "$link" in /*) self="$link" ;; *) self="$(dirname "$self")/$link" ;; esac; done
+source "$(dirname "$self")/../lib/common.sh"
+source "$LIB/apply.sh"
+
+current="$(current_name || true)"
+folder=""
+case "${1:-}" in
+    -h|--help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    "") [[ -n "$current" ]] || die "theme-bg-list: no theme set yet"; name="$current" ;;
+    --external)
+        [[ $# == 3 && "$2" == /* && -d "$2" ]] || die "usage: theme-bg-list --external <folder> <name>"
+        [[ "$3" =~ ^[a-z0-9][a-z0-9._+-]*$ ]] || die "theme-bg-list: not a theme name: '$3'"
+        folder="$2"; name="$3"
+        ;;
+    *)
+        name="$(normalize_name "$1")" || die "theme-bg-list: not a theme name: '$1'"
+        [[ "$name" == "$current" ]] || theme_exists "$name" || die "theme-bg-list: no theme named $name (theme-list shows them)"
+        ;;
+esac
+
+if [[ -n "$folder" ]]; then list="$(images_in "$folder/backgrounds" "$USER_BACKGROUNDS/$name")"
+else list="$(theme_backgrounds "$name")"; fi
+[[ -n "$list" ]] || exit 0
+
+start=""
+if [[ "$name" == "$current" ]]; then start="$(readlink "$BG_LINK" 2>/dev/null || true)"; else start_name="$(theme_wallpaper "$name")"; fi
+while IFS= read -r file; do
+    [[ "$file" != *[[:cntrl:]]* ]] || continue
+    mark=""
+    if [[ "$file" == "$start" || ( -n "${start_name:-}" && "${file##*/}" == "$start_name" ) ]]; then mark=start; start_name=""; fi
+    printf '%s\t%s\t%s\n' "$file" "$(background_title "$file")" "$mark"
+done <<<"$list"

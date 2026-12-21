@@ -3,8 +3,8 @@
 #
 # Usage: theme-bg-pick
 #   With fzf installed, a filterable list with thumbnails (in kitty and
-#   Ghostty, or with chafa); otherwise a numbered menu. Ondara Menu has the
-#   same list under Appearance > Backgrounds.
+#   Ghostty, or with chafa); otherwise a numbered menu. Ondara Menu shows
+#   them as large previews under Appearance > Backgrounds.
 set -euo pipefail
 self="$0"; while [[ -L "$self" ]]; do link="$(readlink "$self")"; case "$link" in /*) self="$link" ;; *) self="$(dirname "$self")/$link" ;; esac; done
 source "$(dirname "$self")/../lib/common.sh"

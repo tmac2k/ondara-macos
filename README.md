@@ -80,6 +80,11 @@ Gruvbox, `petal` on Rosé Pine, `ukiyo` on Kanagawa, `mossbank` on Everforest,
 Light, and more; 34 in all). Ondara Menu can also install the rest of
 [Omarchy's themes](ondara-menu/docs/OMARCHY.md)
 (Appearance › Import Omarchy Themes); they join Ondara's own under Appearance › Themes.
+**Appearance › Backgrounds** shows the current theme's wallpapers as
+large previews across the screen: go through them with ←/→, press ↩ to use one,
+or esc to go back. For any other theme, press Tab on its row in Appearance ›
+Themes and pick **Choose Wallpaper…**; ↩ then switches to that theme with the
+wallpaper you picked.
 Use **Appearance › Refresh All Wallpapers** to download new wallpapers
 for the built-in themes while keeping your current background.
 Keep your own themes in a git repository (a
