@@ -101,9 +101,10 @@ private if you like) and install them with
   **0.9 or later** for its own menu bar and Luau settings; Ondara upgrades a
   copy it installed.
   On any other Mac, Ondara installs everything except the window manager.
-- **An administrator account**, if Homebrew isn't installed yet. Homebrew's
-  installer asks for your password once, and may add the Xcode Command Line
-  Tools, which can take a few minutes.
+- **An administrator account** for everything, if Homebrew isn't installed
+  yet. Homebrew's installer asks for your password once, and may add the Xcode
+  Command Line Tools, which can take a few minutes. Without one, see
+  [Without an administrator](#without-an-administrator).
 
 ## Install options
 
@@ -123,9 +124,23 @@ From a checkout, pass them to `./install.sh` directly.
 | `--yes` | Installs Ondara Core without asking anything |
 | `--only LIST` | Installs these categories without asking: `core`, `developer`, `gaming`, `other` |
 | `--logo WHICH` | Sets the OmniWM menu bar logo for Ondara Core: `apple` (macOS's own, the default) or `ondara` |
+| `--no-admin` | Never asks for an administrator's password; see [below](#without-an-administrator) |
 | `--version` | Prints the Ondara version |
 
 To update, run the one-liner again.
+
+### Without an administrator
+
+On an account that isn't an administrator, the installer switches to no-admin
+mode by itself; `--no-admin` turns it on for one that is. Nothing asks for a
+password, and what needs an administrator is skipped and listed:
+
+| | Homebrew you can write to | No Homebrew, or another account's |
+| --- | --- | --- |
+| Ondara Menu, its font, themes, wallpaper, configs | ✓ | ✓ |
+| Starship | ✓ | ✓ its own release, checked, in `~/.local/bin` |
+| Homebrew apps and tools (OmniWM, Ghostty, Neovim, VS Code, ...) | ✓ apps go in `~/Applications` | skipped unless already installed |
+| Java 25, Rancher Desktop | skipped | skipped |
 
 <details>
 <summary><b>Working from a clone</b> (for contributors)</summary>

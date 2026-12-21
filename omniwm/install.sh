@@ -80,6 +80,11 @@ omniwm_supported || { echo "  !  OmniWM $(omniwm_requirement)" >&2; exit 1; }
 
 find_brew() {
     local path
+    # As in apps/apps.sh: it replaces the search, and empty means no Homebrew.
+    if [[ -n "${ONDARA_BREW+set}" ]]; then
+        [[ -n "$ONDARA_BREW" && -x "$ONDARA_BREW" ]] && { printf '%s' "$ONDARA_BREW"; return 0; }
+        return 1
+    fi
     for path in "$(command -v brew 2>/dev/null)" /opt/homebrew/bin/brew /usr/local/bin/brew; do
         [[ -n "$path" && -x "$path" ]] && { printf '%s' "$path"; return 0; }
     done

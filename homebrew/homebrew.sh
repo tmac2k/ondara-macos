@@ -50,6 +50,16 @@ is_admin() { id -Gn 2>/dev/null | tr ' ' '\n' | grep -qx admin; }
 # Where a Homebrew prefix's brew is: <prefix>/bin/brew.
 hb_prefix_of() { dirname "$(dirname "$1")"; }
 
+# Whether this account can install with the Homebrew whose brew is $1: another
+# account's is readable, but its folders can't be written to.
+hb_writable() {
+    local prefix dir
+    prefix="$(hb_prefix_of "$1")"
+    for dir in bin Cellar Caskroom; do
+        [[ ! -e "$prefix/$dir" || -w "$prefix/$dir" ]] || return 1
+    done
+}
+
 hb_prefix_known() { [[ -n "$1" && " $HOMEBREW_PREFIXES " == *" $1 "* ]]; }
 
 # Drops the password sudo remembers, once this is done with it.

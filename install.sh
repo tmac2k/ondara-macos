@@ -16,12 +16,16 @@
 # dotfiles/, apps/, neovim/, moonlight-mouse/, ondara-theme-manager/, developer/. The
 # themes come from ondara-themes (themes/). Remove everything again with ./uninstall.sh.
 #
-# Usage: ./install.sh [--yes | --only LIST] [--logo WHICH] | --version
+# Usage: ./install.sh [--yes | --only LIST] [--logo WHICH] [--no-admin] | --version
 #   --yes         ask nothing, and install Ondara Core
 #   --only LIST   ask nothing, and install these categories, comma-separated:
 #                 core, developer, gaming, other
 #   --logo WHICH  OmniWM's menu bar logo: apple (macOS's own; the default)
 #                 or ondara (Ondara's logo)
+#   --no-admin    never ask for an administrator's password: apps go in
+#                 ~/Applications, Starship comes from its own release when
+#                 Homebrew can't be used, and what needs an administrator is
+#                 skipped. On by itself for an account that isn't one.
 #   --version     print the Ondara version (from VERSION) and exit
 #
 # Without a checkout (ONDARA_REF picks a release such as 0.1.1; the default
@@ -120,6 +124,8 @@ export ONDARA_INSTALL_CMD="${ONDARA_INSTALL_CMD:-./install.sh}" ONDARA_UNINSTALL
 ONDARA_VERSION="$(cat "$ROOT/VERSION")"
 ASSUME_YES=0
 ONLY_CATS=""
+# 1 to install without an administrator's password (--no-admin).
+NO_ADMIN=0
 # The logo in OmniWM's menu bar, empty until chosen.
 LOGO_CHOICE=""
 
@@ -157,8 +163,9 @@ while (($#)); do
             LOGO_CHOICE="$2"
             shift
             ;;
+        --no-admin) NO_ADMIN=1 ;;
         --version|-v) echo "$ONDARA_VERSION"; exit 0 ;;
-        -h|--help) sed -n '2,37p' "$ROOT/install.sh" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,41p' "$ROOT/install.sh" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) die "unknown option: $1 (try --help)" ;;
     esac
     shift
@@ -169,6 +176,28 @@ done
 # The themes (ondara-themes): the submodule in a clone, moved to the pinned
 # commit if it's on another, else the pinned release.
 ensure_themes || die "Ondara's themes (ondara-themes) aren't here. In a clone, run: git submodule update --init"
+
+# --- without an administrator ----------------------------------------------------
+
+is_admin || NO_ADMIN=1
+# Why Homebrew can't be used in no-admin mode, or empty when it can.
+NO_BREW_WHY=""
+if ((NO_ADMIN)); then
+    if ! brew="$(find_brew)"; then
+        NO_BREW_WHY="needs an administrator to install Homebrew first (https://brew.sh)"
+    elif ! hb_writable "$brew"; then
+        NO_BREW_WHY="needs Homebrew, and this account can't write to the one in $(hb_prefix_of "$brew")"
+        # Every step then goes without it, rather than failing partway.
+        export ONDARA_BREW=""
+    fi
+    # Homebrew puts apps in /Applications, which only an administrator can
+    # change. A folder you chose yourself stays.
+    if [[ " ${HOMEBREW_CASK_OPTS:-}" != *" --appdir"* ]]; then
+        # Homebrew splits this the way a shell does, so the path is quoted.
+        HOMEBREW_CASK_OPTS="${HOMEBREW_CASK_OPTS:+$HOMEBREW_CASK_OPTS }--appdir=$(printf '%q' "$HOME/Applications")"
+        export HOMEBREW_CASK_OPTS
+    fi
+fi
 
 # --- the items -----------------------------------------------------------------
 
@@ -201,12 +230,12 @@ ITEMS=(
     "Gaming|moonlight-mouse|linearmouse|Moonlight Mouse Optimization|in Moonlight only: no acceleration, Windows-style scrolling (LinearMouse)"
     "Other|apps|firefox|Firefox|web browser, from Homebrew"
 )
-ITEM_CAT=(); ITEM_COMPONENT=(); ITEM_KEY=(); ITEM_LABEL=(); ITEM_DETAIL=(); ITEM_ON=(); ITEM_PRESENT=()
+ITEM_CAT=(); ITEM_COMPONENT=(); ITEM_KEY=(); ITEM_LABEL=(); ITEM_DETAIL=(); ITEM_ON=(); ITEM_PRESENT=(); ITEM_BLOCKED=()
 for row in "${ITEMS[@]}"; do
     IFS='|' read -r cat component key label detail <<<"$row"
     for ((c=0; c<${#CATS[@]}; c++)); do [[ "${CATS[c]}" != "$cat" ]] || break; done
     ITEM_CAT+=("$c"); ITEM_COMPONENT+=("$component"); ITEM_KEY+=("$key")
-    ITEM_LABEL+=("$label"); ITEM_DETAIL+=("$detail"); ITEM_ON+=(0); ITEM_PRESENT+=(0)
+    ITEM_LABEL+=("$label"); ITEM_DETAIL+=("$detail"); ITEM_ON+=(0); ITEM_PRESENT+=(0); ITEM_BLOCKED+=(0)
 done
 N=${#ITEM_KEY[@]}
 
@@ -225,8 +254,7 @@ for ((i=0; i<N; i++)); do
     present=0
     case "${ITEM_COMPONENT[i]}:${ITEM_KEY[i]}" in
         homebrew:homebrew)
-            if find_brew >/dev/null; then present=1
-            elif ! is_admin; then present=1; ITEM_DETAIL[i]="needs an administrator account: ask one to install it (https://brew.sh)"; fi
+            if find_brew >/dev/null; then present=1; fi
             ;;
         ondara-menu:font) font_installed && present=1 ;;
         omniwm:omniwm)
@@ -258,9 +286,7 @@ for ((i=0; i<N; i++)); do
     esac
     if ((present)); then
         ITEM_PRESENT[i]=1
-        [[ "${ITEM_COMPONENT[i]}:${ITEM_DETAIL[i]}" == "omniwm:not on this Mac"* \
-            || "${ITEM_COMPONENT[i]}:${ITEM_DETAIL[i]}" == "homebrew:needs an administrator"* ]] \
-            || ITEM_DETAIL[i]="already installed"
+        [[ "${ITEM_COMPONENT[i]}:${ITEM_DETAIL[i]}" == "omniwm:not on this Mac"* ]] || ITEM_DETAIL[i]="already installed"
     fi
 done
 
@@ -269,7 +295,8 @@ needs_brew() {
     ((ITEM_PRESENT[$1] == 0)) || return 1
     case "${ITEM_COMPONENT[$1]}:${ITEM_KEY[$1]}" in
         apps:*|developer:node|developer:java|developer:rancher|developer:vscode) return 0 ;;
-        developer:starship) ! dev_present starship ;;
+        # Without an administrator it can come from its own release instead.
+        developer:starship) [[ -z "$NO_BREW_WHY" ]] && ! dev_present starship ;;
         omniwm:omniwm) ! omniwm_app >/dev/null ;;
         moonlight-mouse:*) ! app_path LinearMouse.app >/dev/null ;;
         neovim:*) nvim_needs_brew "${ITEM_KEY[$1]}" ;;
@@ -277,6 +304,26 @@ needs_brew() {
     esac
 }
 BREW_PATH="$(find_brew || true)"
+
+# In no-admin mode, the items that can't be installed without an
+# administrator. They stay off, and their detail says why.
+block_item() { ITEM_BLOCKED[$1]=1; ITEM_PRESENT[$1]=0; ITEM_DETAIL[$1]="$2"; }
+if ((NO_ADMIN)); then
+    for ((i=0; i<N; i++)); do
+        # Its logo and volume icon do nothing without OmniWM itself, even when
+        # they are as they should be already.
+        if [[ "${ITEM_COMPONENT[i]}" == omniwm && -n "$NO_BREW_WHY" ]] && omniwm_supported && ! omniwm_app >/dev/null; then
+            block_item "$i" "$NO_BREW_WHY"; continue
+        fi
+        ((ITEM_PRESENT[i] == 0)) || continue
+        case "${ITEM_COMPONENT[i]}:${ITEM_KEY[i]}" in
+            homebrew:*) block_item "$i" "${NO_BREW_WHY/ to install Homebrew first/ to install it}" ;;
+            developer:java) block_item "$i" "needs an administrator: it installs in /Library/Java" ;;
+            developer:rancher) block_item "$i" "needs an administrator to set it up and to remove it" ;;
+            *) if [[ -n "$NO_BREW_WHY" ]] && needs_brew "$i"; then block_item "$i" "$NO_BREW_WHY"; fi ;;
+        esac
+    done
+fi
 
 # --- choosing --------------------------------------------------------------------
 
@@ -286,17 +333,17 @@ set_category() {
     local c="$1" on="$2" i n=0
     for ((i=0; i<N; i++)); do
         ((ITEM_CAT[i] == c)) || continue
-        if ((on && ITEM_PRESENT[i] == 0)); then ITEM_ON[i]=1; n=$((n+1)); else ITEM_ON[i]=0; fi
+        if ((on && ITEM_PRESENT[i] == 0 && ITEM_BLOCKED[i] == 0)); then ITEM_ON[i]=1; n=$((n+1)); else ITEM_ON[i]=0; fi
     done
     ((on && n == 0)) || return 0
-    for ((i=0; i<N; i++)); do ((ITEM_CAT[i] != c)) || ITEM_ON[i]=1; done
+    for ((i=0; i<N; i++)); do ((ITEM_CAT[i] != c || ITEM_BLOCKED[i])) || ITEM_ON[i]=1; done
 }
 
 # x when a category's items are on, - when only some are, a space when none are.
 category_mark() {
     local c="$1" i on=0 total=0 need=0 need_on=0
     for ((i=0; i<N; i++)); do
-        ((ITEM_CAT[i] == c)) || continue
+        ((ITEM_CAT[i] == c && ITEM_BLOCKED[i] == 0)) || continue
         total=$((total+1)); ((ITEM_ON[i] == 0)) || on=$((on+1))
         if ((ITEM_PRESENT[i] == 0)); then need=$((need+1)); ((ITEM_ON[i] == 0)) || need_on=$((need_on+1)); fi
     done
@@ -308,12 +355,23 @@ category_mark() {
 category_detail() {
     local c="$1" i on=0 total=0 need=0
     for ((i=0; i<N; i++)); do
-        ((ITEM_CAT[i] == c)) || continue
+        ((ITEM_CAT[i] == c && ITEM_BLOCKED[i] == 0)) || continue
         total=$((total+1)); ((ITEM_ON[i] == 0)) || on=$((on+1)); ((ITEM_PRESENT[i])) || need=$((need+1))
     done
     if [[ "$(category_mark "$c")" == - ]]; then printf 'your choice: %s of %s items' "$on" "$total"
+    elif ((total == 0)); then printf 'needs an administrator'
     elif ((need == 0)); then printf 'already installed'
     else printf '%s' "${CAT_BLURB[c]}"; fi
+}
+
+# The labels of a category's items that need an administrator, one per line.
+blocked_in() { local i; for ((i=0; i<N; i++)); do ((ITEM_CAT[i] != $1 || ITEM_BLOCKED[i] == 0)) || printf '%s\n' "${ITEM_LABEL[i]}"; done; }
+# The same for every category that was picked: with something on, or named by --only.
+blocked_picked() {
+    local c
+    for ((c=0; c<${#CATS[@]}; c++)); do
+        [[ "$(category_mark "$c")" == ' ' && ",$ONLY_CATS," != *",${CAT_KEYS[c]},"* ]] || blocked_in "$c"
+    done
 }
 
 selected_count() { local i n=0; for ((i=0; i<N; i++)); do n=$((n+ITEM_ON[i])); done; printf '%s' "$n"; }
@@ -324,7 +382,9 @@ banner() {
     printf '  %sInstall Ondara %s%s\n\n' "$BOLD" "$ONDARA_VERSION" "$RESET"
     if [[ -n "$BREW_PATH" ]]; then printf '  %sHomebrew%s  %s\n' "$DIM" "$RESET" "$(dirname "$(dirname "$BREW_PATH")")"
     elif item_on homebrew homebrew; then printf '  %sHomebrew%s  not installed yet: Ondara Core installs it first\n' "$DIM" "$RESET"
+    elif [[ -n "$NO_BREW_WHY" ]]; then printf '  %sHomebrew%s  not usable: the apps that need it are skipped\n' "$DIM" "$RESET"
     else printf '  %sHomebrew%s  %snot installed: apps need it (Ondara Core › Homebrew)%s\n' "$DIM" "$RESET" "$RED" "$RESET"; fi
+    ((NO_ADMIN == 0)) || printf '  %sNo admin%s  nothing asks for a password; apps go in ~/Applications\n' "$DIM" "$RESET"
     printf '  %sSelected%s  %s of %s items\n\n' "$DIM" "$RESET" "$(selected_count)" "$N"
 }
 
@@ -382,9 +442,9 @@ draw_advanced() {
     local cursor="$1" total=${#LINE_ROWS[@]} rows cols height start=0 end n r line=0 check detail
     rows="$(term_rows)"; cols="$(term_cols)"
     clear_screen
-    # Logo 8 lines, title and status 5, scroll marks 2, key hints 2.
-    height=$((rows - 18))
-    if ((height < total && height < 14)); then banner compact; height=$((rows - 10)); else banner; fi
+    # Logo 8 lines, title and status 5 (6 without an administrator), scroll marks 2, key hints 2.
+    height=$((rows - 18 - NO_ADMIN))
+    if ((height < total && height < 14)); then banner compact; height=$((rows - 10 - NO_ADMIN)); else banner; fi
     ((height >= 4)) || height=4
     for ((n=0; n<total; n++)); do [[ "${LINE_ROWS[n]}" != "$cursor" ]] || line=$n; done
     if ((total > height)); then
@@ -397,7 +457,7 @@ draw_advanced() {
         r="${LINE_ROWS[n]}"
         if ((r == -2)); then printf '\n'; continue; fi
         if ((r == -1)); then printf '  %s%s%s\n' "$BOLD" "${LINE_TEXT[n]}" "$RESET"; continue; fi
-        check=' '; ((ITEM_ON[r] == 0)) || check=x
+        check=' '; ((ITEM_ON[r] == 0)) || check=x; ((ITEM_BLOCKED[r] == 0)) || check=-
         # One line each, so the list scrolls right.
         detail="${ITEM_DETAIL[r]}"
         ((cols - LABEL_WIDTH - 9 > 10)) && detail="${detail:0:$((cols - LABEL_WIDTH - 9))}"
@@ -411,8 +471,8 @@ draw_advanced() {
 # Turns every item on, or off when all are on already. With a category, only its items.
 toggle_items() {
     local i all=1 c="${1:--1}"
-    for ((i=0; i<N; i++)); do ((c >= 0 && ITEM_CAT[i] != c)) || ((ITEM_ON[i])) || all=0; done
-    for ((i=0; i<N; i++)); do ((c >= 0 && ITEM_CAT[i] != c)) || ITEM_ON[i]=$((1-all)); done
+    for ((i=0; i<N; i++)); do ((ITEM_BLOCKED[i] || (c >= 0 && ITEM_CAT[i] != c))) || ((ITEM_ON[i])) || all=0; done
+    for ((i=0; i<N; i++)); do ((ITEM_BLOCKED[i] || (c >= 0 && ITEM_CAT[i] != c))) || ITEM_ON[i]=$((1-all)); done
 }
 
 # Returns 0 to review, 1 to go back to the categories.
@@ -424,7 +484,7 @@ advanced() {
         case "$KEY" in
             up) cursor=$(((cursor+N-1)%N)) ;;
             down) cursor=$(((cursor+1)%N)) ;;
-            space) ITEM_ON[cursor]=$((1-ITEM_ON[cursor])) ;;
+            space) ((ITEM_BLOCKED[cursor])) || ITEM_ON[cursor]=$((1-ITEM_ON[cursor])) ;;
             g|G) toggle_items "${ITEM_CAT[cursor]}" ;;
             a|A) toggle_items ;;
             enter) return 0 ;;
@@ -439,9 +499,9 @@ advanced() {
 LOGO_ITEM=-1
 for ((i=0; i<N; i++)); do [[ "${ITEM_COMPONENT[i]}:${ITEM_KEY[i]}" != omniwm:logo ]] || LOGO_ITEM=$i; done
 
-# Whether Ondara can change the logo on this Mac: OmniWM runs here, and no
-# apple-menu widget of yours is in its shell folder.
-logo_choosable() { omniwm_supported && ! omniwm_widget_yours apple-menu; }
+# Whether Ondara can change the logo on this Mac: OmniWM runs here and can be
+# installed, and no apple-menu widget of yours is in its shell folder.
+logo_choosable() { omniwm_supported && ((ITEM_BLOCKED[LOGO_ITEM] == 0)) && ! omniwm_widget_yours apple-menu; }
 # Whether to ask which logo: Ondara Core is picked and the logo can change.
 logo_asked() { [[ "$(category_mark 0)" != ' ' ]] && logo_choosable; }
 
@@ -540,14 +600,14 @@ details() {
 
 # A summary of what will happen, then Yes or "No, change it". Returns 0 to install.
 review() {
-    local c i width names fields=() present=() brew_needed=() asks=() off=0 answer logo_option
+    local c i width names line fields=() present=() blocked=() brew_needed=() asks=() off=0 answer logo_option
     width=$(($(term_cols) - 22)); ((width <= 64)) || width=64; ((width >= 30)) || width=30
     for ((c=0; c<${#CATS[@]}; c++)); do
         names=()
         for ((i=0; i<N; i++)); do
             ((ITEM_CAT[i] == c)) || continue
             if ((ITEM_ON[i])); then names+=("${ITEM_LABEL[i]}"); needs_brew "$i" && brew_needed+=("${ITEM_LABEL[i]}")
-            else off=$((off+1)); fi
+            elif ((ITEM_BLOCKED[i] == 0)); then off=$((off+1)); fi
         done
         ((${#names[@]} == 0)) || fields+=("${CATS[c]}${TAB}$(wrap_list "$width" "${names[@]}")")
         # What is here already in a category you picked, and so left off.
@@ -561,6 +621,9 @@ review() {
         fields+=("Menu bar${TAB}${OMNIWM_LOGO_LABELS[logo_option]}")
     fi
     ((${#present[@]} == 0)) || fields+=("Already here${TAB}$(wrap_list "$width" "${present[@]}")"$'\n'"(left as they are)")
+    while IFS= read -r line; do [[ -z "$line" ]] || blocked+=("$line"); done < <(blocked_picked)
+    ((${#blocked[@]} == 0)) || fields+=("Skipped${TAB}$(wrap_list "$width" "${blocked[@]}")"$'\n'"(need an administrator; Advanced says why)")
+    ((NO_ADMIN == 0)) || fields+=("No admin${TAB}nothing asks for a password; apps go in ~/Applications")
     if [[ -z "$BREW_PATH" && ${#brew_needed[@]} -gt 0 ]] && ! item_on homebrew homebrew; then
         fields+=("No Homebrew${TAB}$(wrap_list "$width" "${brew_needed[@]}")"$'\n'"need Homebrew and are skipped: turn on Ondara Core › Homebrew")
     fi
@@ -592,6 +655,16 @@ review() {
 
 failed=()
 todos=()
+# What was picked but needs an administrator, so was left out.
+print_skipped() {
+    local line labels=()
+    while IFS= read -r line; do [[ -z "$line" ]] || labels+=("$line"); done < <(blocked_picked)
+    ((${#labels[@]})) || return 0
+    printf '\n  %sSkipped, as they need an administrator%s\n' "$BOLD" "$RESET"
+    wrap_list 70 "${labels[@]}" | sed 's/^/      /'
+    printf '\n'
+    [[ -z "$NO_BREW_WHY" ]] || printf '  %sWith a Homebrew this account can write to, run %s again to add the apps.%s\n' "$DIM" "$ONDARA_INSTALL_CMD" "$RESET"
+}
 run_component() { # <label> <step or step_open> <component> [args...]
     local label="$1" how="$2" component="$3" line
     shift 3
@@ -633,6 +706,8 @@ install_selected() {
     keys="$(keys_for developer)"
     if [[ -n "$keys" ]]; then
         dev_args=(--only "$keys")
+        # Used only where there is no Homebrew to install Starship with.
+        ((NO_ADMIN == 0)) || dev_args+=(--starship-binary)
         if ((ASSUME_YES == 0)) && item_on developer java; then
             run_component "$(labels_for developer)" step_open developer "${dev_args[@]}"
         else
@@ -653,6 +728,7 @@ finish() {
     if { item_on ondara-menu app || item_on ondara-menu start; } && [[ " ${failed[*]-} " != *" Ondara Menu "* ]]; then
         printf '\n  %sLaunch%s    press ⌥Space (Option-Space) for Ondara Menu\n' "$DIM" "$RESET"
     fi
+    print_skipped
     printf '  %sLog%s       %s\n' "$DIM" "$RESET" "$(short_path "$STEP_LOG")"
     printf '  %sRemove%s    %s\n' "$DIM" "$RESET" "$ONDARA_UNINSTALL_CMD"
     if ((${#todos[@]})); then
@@ -694,7 +770,7 @@ else
     clear_screen; logo
     printf '  Setting up Ondara...\n\n'
 fi
-(($(selected_count))) || { printf '\n  Nothing selected. Nothing changed.\n\n'; exit 0; }
+(($(selected_count))) || { print_skipped; printf '\n  Nothing selected. Nothing changed.\n\n'; exit 0; }
 
 STEP_LOG="$(mktemp "${TMPDIR:-/tmp}/ondara-install.XXXXXX")"
 trap stop_tail EXIT
