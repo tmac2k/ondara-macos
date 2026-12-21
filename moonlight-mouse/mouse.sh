@@ -30,11 +30,16 @@ lm_config_path() {
 recorded_config_path() {
     local path=""
     [[ -s "$CONFIG_RECORD" ]] && path="$(cat "$CONFIG_RECORD")"
+    # The record is only a file: a path that is not one LinearMouse reads is not used.
+    case "$path" in
+        "$HOME/Library/Application Support/linearmouse/linearmouse.json"|"$HOME/.config/linearmouse/linearmouse.json") ;;
+        *) path="" ;;
+    esac
     if [[ -n "$path" && ( -e "$path" || -L "$path" ) ]]; then printf '%s' "$path"; else lm_config_path; fi
 }
 
 lm_js() { osascript -l JavaScript "$LM_JS" "$@"; }
-lm_running() { pgrep -qf "$LM_APP/Contents/MacOS/" 2>/dev/null; }
+lm_running() { local app; app="$(app_path "$LM_APP")" && app_running "$app"; }
 
 # Ondara's profile, as LinearMouse itself would save it. Only a mouse, only
 # while Moonlight is the frontmost app. A whole number for distance is "by

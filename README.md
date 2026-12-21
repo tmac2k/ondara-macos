@@ -174,6 +174,9 @@ and keep **Start Ondara Menu** selected. Uninstalling leaves the clone in place.
   moved the pin (it leaves it alone if it has local changes or is on a
   branch). The release installer downloads the ondara-themes release named in
   `themes.lock` and checks its SHA-256 before using it.
+- **Releases are checked.** The one-line installer holds a SHA-256 for each
+  release's source archive and checks the download against it before unpacking
+  it; a release it has no checksum for is not installed.
 
 </details>
 
@@ -235,6 +238,9 @@ install.
 To publish a release, first build the [launcher's release zip](ondara-menu/README.md#build-a-public-release)
 (`cd ondara-menu && ./build.sh --universal --package`), commit it with
 `ondara-menu/install.sh`, bump `VERSION`, and tag that
-commit `vX.Y.Z`. Run `bash scripts/check-release.sh vX.Y.Z`, then push the tag
-and publish a GitHub release for it. The one-liner installs the latest
-release's source archive, so there is nothing to upload.
+commit `vX.Y.Z`. Run `bash scripts/check-release.sh vX.Y.Z`, then push the tag,
+run `scripts/pin-release.sh X.Y.Z`, commit what it changed in `install.sh` to
+`main`, and publish a GitHub release for it. The one-liner installs the latest
+release's source archive, so there is nothing to upload; it checks the archive
+against the SHA-256 `pin-release.sh` recorded, and does not install a release
+it has no checksum for.

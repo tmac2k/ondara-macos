@@ -25,6 +25,18 @@ fi
 STATE_DIR="${ONDARA_STATE_DIR:-$HOME/Library/Application Support/ondara}"
 APPS_MANIFEST="$STATE_DIR/apps-installed.txt"
 
+# Makes the record folder, for you only.
+state_dir() { mkdir -p "$STATE_DIR" && chmod 700 "$STATE_DIR"; }
+
+# The records are only files, so what they name is checked before it is acted
+# on: a Homebrew name that cannot pass for an option, and a full path with no
+# . or .. in it.
+brew_name_ok() { [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9@+._/-]*$ ]]; }
+plain_path() {
+    case "$1" in /*) ;; *) return 1 ;; esac
+    case "$1/" in */./*|*/../*) return 1 ;; esac
+}
+
 app_field() { # <entry> <1-4>
     printf '%s' "$1" | cut -d'|' -f"$2"
 }
@@ -110,7 +122,19 @@ runs_inside() { # <app path>
     id="$(app_bundle_id "$1")" && host="$(host_bundle_id)" && [[ -n "$id" && "$id" == "$host" ]]
 }
 
-app_running() { pgrep -qf "$1/Contents/MacOS/" 2>/dev/null; }
+# Your processes that run from an app's bundle, by the executable's own path
+# (not by a pattern, which would also match a command that only names the app).
+app_pids() { # <app path>
+    ps -xo pid=,comm= 2>/dev/null | awk -v p="$1/Contents/MacOS/" \
+        '{ pid = $1; sub(/^ *[0-9]+ /, ""); if (index($0, p) == 1) print pid }'
+}
+app_running() { [[ -n "$(app_pids "$1")" ]]; }
+app_signal() { # <signal> <app path>
+    local pids
+    pids="$(app_pids "$2")"
+    # shellcheck disable=SC2086
+    [[ -z "$pids" ]] || kill "-$1" $pids 2>/dev/null || true
+}
 
 # Quits a running app the way you would (it can save its state), waits for it,
 # and stops it when it does not quit in time. The app this script runs in is
@@ -131,9 +155,9 @@ stop_app() { # <app path> [seconds to wait]
     fi
     for ((i=0; i<wait*4; i++)); do app_running "$app" || return 0; sleep 0.25; done
     echo "  ■  $name did not quit in ${wait}s; stopping it"
-    pkill -f "$app/Contents/MacOS/" 2>/dev/null || true
+    app_signal TERM "$app"
     for ((i=0; i<20; i++)); do app_running "$app" || return 0; sleep 0.25; done
-    pkill -9 -f "$app/Contents/MacOS/" 2>/dev/null || true
+    app_signal KILL "$app"
     sleep 0.5
     app_running "$app" || return 0
     echo "  !  could not stop $name" >&2

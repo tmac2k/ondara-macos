@@ -47,7 +47,9 @@ find_brew() {
     return 1
 }
 
+# A cask record says Ondara installed OmniWM; the name is Ondara's own, not the record's.
 cask="$(omniwm_recorded cask)"
+[[ -z "$cask" ]] || cask="$OMNIWM_CASK"
 
 # Stopped first, so nothing is removed while it runs: the login agent, then an
 # OmniWM Ondara installed (one you installed yourself keeps running).

@@ -255,7 +255,7 @@ ask_password() {
     local reasons
     reasons="$(password_reasons)"
     [[ -n "$reasons" ]] || return 0
-    if ! sudo -n true 2>/dev/null; then
+    if ! "$SUDO" -n true 2>/dev/null; then
         # Without a terminal, each part asks (or says it cannot) on its own.
         { : </dev/tty; } 2>/dev/null || return 0
         printf '  %sYour Mac password is needed%s
@@ -268,21 +268,26 @@ ask_password() {
         printf '  It is asked once, now, and used only to remove these. Ondara does not keep it.
 
 '
-        if ! sudo -v -p "  Password for $(id -un): " </dev/tty; then
+        if ! "$SUDO" -v -p "  Password for $(id -un): " </dev/tty; then
             printf '
   Nothing was changed. Without your password these cannot be removed;
-  run $ONDARA_UNINSTALL_CMD again and leave them unchecked to remove the rest.
+  run %s again and leave them unchecked to remove the rest.
 
-'
+' "$ONDARA_UNINSTALL_CMD"
             exit 1
         fi
         printf '
 '
     fi
-    ( while kill -0 "$$" 2>/dev/null; do sudo -n true 2>/dev/null; sleep 30; done ) &
+    ( while kill -0 "$$" 2>/dev/null; do "$SUDO" -n true 2>/dev/null; sleep 30; done ) &
     SUDO_KEEPALIVE=$!
 }
-stop_keepalive() { [[ -z "$SUDO_KEEPALIVE" ]] || kill "$SUDO_KEEPALIVE" 2>/dev/null || true; SUDO_KEEPALIVE=""; }
+# Stops keeping the password fresh, and drops it: nothing after this needs it.
+stop_keepalive() {
+    [[ -n "$SUDO_KEEPALIVE" ]] || return 0
+    kill "$SUDO_KEEPALIVE" 2>/dev/null || true; SUDO_KEEPALIVE=""
+    hb_forget_sudo
+}
 
 selected_count() { local i n=0; for ((i=0; i<N; i++)); do n=$((n+ITEM_ON[i])); done; printf '%s' "$n"; }
 

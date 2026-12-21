@@ -57,7 +57,7 @@ run() { if ((DRY_RUN)); then echo "    would run: $*"; else "$@"; fi; }
 # Adds a line to the record; a file| line replaces the one for the same path.
 record() {
     ((DRY_RUN)) && return 0
-    mkdir -p "$(dirname "$NVIM_MANIFEST")"
+    state_dir
     case "$1" in
         file\|*)
             local path="${1#file|}"; path="${path%|*}"

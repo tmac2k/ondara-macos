@@ -52,6 +52,12 @@ nvim_recorded() { [[ -f "$NVIM_MANIFEST" ]] && grep -qxF "$1" "$NVIM_MANIFEST"; 
 # Whether Ondara's config files were placed (and not removed since).
 nvim_config_recorded() { [[ -f "$NVIM_MANIFEST" ]] && grep -q '^file|' "$NVIM_MANIFEST"; }
 
+# The record is only a file, so a path in it is checked before it is acted on:
+# a full path inside Neovim's config folder with no . or .. in it.
+nvim_path_ok() { plain_path "$1" && [[ "$1" == "$NVIM_CONFIG"/* ]]; }
+# A set-aside copy: next to what it was, as nvim_backup_path names one.
+nvim_backup_ok() { [[ "$2" == "$1".bak.* && "${2#"$1".bak.}" != */* ]]; }
+
 nvim_sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
 
 # The checksum recorded for a placed file, or nothing.

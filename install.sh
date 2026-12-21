@@ -27,10 +27,12 @@
 # Without a checkout (ONDARA_REF picks a release such as 0.1.1; the default
 # is the latest, and there is no installing from a branch):
 #   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/tmac2k/ondara-macos/main/install.sh)"
-# It downloads that release's source archive from GitHub, unpacks it to
-# ~/.local/share/ondara/source, and runs this from there; that copy's
-# uninstall.sh removes everything again. The themes come from the release
-# pinned in themes.lock, checked against its SHA-256 (lib/themes.sh).
+# It downloads that release's source archive from GitHub, checks it against
+# the SHA-256 this script holds for that release (a release it has none for is
+# not installed), unpacks it to ~/.local/share/ondara/source, and runs this
+# from there; that copy's uninstall.sh removes everything again. The themes
+# come from the release pinned in themes.lock, checked against its SHA-256
+# (lib/themes.sh).
 #
 # Runs on the Bash 3.2 that ships with macOS.
 set -euo pipefail
@@ -40,20 +42,30 @@ set -euo pipefail
 # Everything happens in this function, called right after it, so a download
 # of this script cut off partway runs nothing.
 ondara_fetch_and_run() {
-    local repo="tmac2k/ondara-macos" ref="${ONDARA_REF:-}" latest url work dir short tty=/dev/stdin
+    local repo="tmac2k/ondara-macos" ref="${ONDARA_REF:-}" latest url work dir short sha actual tty=/dev/stdin
+    # Each release's source archive: "<version> <SHA-256>" (scripts/pin-release.sh adds a line).
+    local releases='
+'
     dir="${ONDARA_SOURCE_DIR:-$HOME/.local/share/ondara/source}"; dir="${dir%/}"
     fail() { [[ -z "${work:-}" ]] || rm -rf -- "$work"; printf '\n  ✗ %s\n\n' "$*" >&2; exit 1; }
+    # Whether a folder is a copy this installer made (as in uninstall.sh).
+    managed() {
+        [[ -d "$1" && ! -L "$1" && -O "$1" && ! -e "$1/.git" && ! -L "$1/.git" &&
+           -f "$1/.ondara-source" && ! -L "$1/.ondara-source" && -O "$1/.ondara-source" ]] &&
+            /usr/bin/grep -qxF 'tmac2k/ondara-macos source v1' "$1/.ondara-source"
+    }
     [[ "$(uname -s)" == Darwin ]] || fail "Ondara is for macOS."
     ((EUID != 0)) || fail "run this as your own user, not with sudo."
     case "$dir" in /*) ;; *) fail "ONDARA_SOURCE_DIR must be an absolute path." ;; esac
     case "$dir/" in "$HOME/"|//|*/./*|*/../*) fail "ONDARA_SOURCE_DIR cannot be $dir." ;; esac
     [[ ! -e "$dir/.git" ]] || fail "$dir is a git checkout; run its ./install.sh instead."
-    if [[ -e "$dir" && ! -f "$dir/.ondara-source" ]]; then
+    if [[ -e "$dir" || -L "$dir" ]] && ! managed "$dir"; then
         fail "$dir is there but isn't a copy this installer made; move it away first."
     fi
     if [[ -z "$ref" ]]; then
         # The latest release redirects to its tag; without one, to the releases page.
-        latest="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$repo/releases/latest" 2>/dev/null || true)"
+        latest="$(/usr/bin/curl -q -fsSLI --proto '=https' --proto-redir '=https' -o /dev/null -w '%{url_effective}' \
+            "https://github.com/$repo/releases/latest" 2>/dev/null || true)"
         case "$latest" in
             */releases/tag/*) ref="${latest##*/releases/tag/}" ;;
             *) fail "could not find an Ondara release to install (offline, or none published yet)." ;;
@@ -62,23 +74,36 @@ ondara_fetch_and_run() {
     # Releases only: a version tag, never a branch.
     [[ "$ref" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "ONDARA_REF must be a released version, such as 0.1.1 (got $ref)."
     ref="v${ref#v}"
+    # Fails closed: a release this installer has no checksum for is not installed.
+    sha="$(printf '%s\n' "$releases" | /usr/bin/awk -v v="${ref#v}" '$1 == v { print $2; exit }')"
+    [[ "$sha" =~ ^[0-9a-f]{64}$ ]] ||
+        fail "this installer has no checksum for Ondara ${ref#v}, so it was not downloaded. Fetch the installer again, or pick a release with ONDARA_REF."
     url="https://github.com/$repo/archive/refs/tags/$ref.tar.gz"
     printf '\n  Downloading Ondara %s...\n' "${ref#v}"
     mkdir -p "$(dirname "$dir")"
     work="$(mktemp -d "$(dirname "$dir")/.ondara-download.XXXXXX")" || fail "could not make a folder next to $dir."
     mkdir "$work/unpacked"
-    curl -q -fsSL --proto '=https' --proto-redir '=https' --retry 2 "$url" |
-        /usr/bin/tar -xzf - -C "$work/unpacked" --strip-components 1 ||
+    /usr/bin/curl -q -fsSL --proto '=https' --proto-redir '=https' --retry 2 -o "$work/release.tar.gz" "$url" ||
         fail "could not download Ondara $ref from $url"
+    # Checked before anything in it is unpacked or run.
+    actual="$(/usr/bin/shasum -a 256 "$work/release.tar.gz")" || fail "could not check the download of Ondara $ref."
+    [[ "${actual%% *}" == "$sha" ]] ||
+        fail "the download of Ondara $ref does not match its checksum (got ${actual%% *}); nothing was installed."
+    /usr/bin/tar -xzf "$work/release.tar.gz" -C "$work/unpacked" --strip-components 1 ||
+        fail "could not unpack Ondara $ref."
     [[ -f "$work/unpacked/install.sh" && -f "$work/unpacked/lib/tui.sh" &&
        "$(cat "$work/unpacked/VERSION" 2>/dev/null)" == "${ref#v}" ]] ||
         fail "the download of Ondara $ref is not complete."
     printf 'tmac2k/ondara-macos source v1\n' >"$work/unpacked/.ondara-source"
-    # Replaces the copy an earlier install left, so its uninstall.sh matches what is installed.
-    rm -rf -- "$dir.old"
-    [[ ! -e "$dir" ]] || mv "$dir" "$dir.old"
-    mv "$work/unpacked" "$dir"
-    rm -rf -- "$dir.old" "$work"; work=""
+    # Replaces the copy an earlier install left, so its uninstall.sh matches what
+    # is installed. The old copy waits in the work folder and comes back on failure.
+    [[ ! -e "$dir" ]] || mv "$dir" "$work/old" || fail "could not replace $dir."
+    if ! mv "$work/unpacked" "$dir"; then
+        [[ ! -e "$work/old" ]] || mv "$work/old" "$dir" || true
+        [[ -e "$work/old" ]] || fail "could not put Ondara in $dir."
+        printf '\n  ✗ could not put Ondara in %s; the copy from before is in %s\n\n' "$dir" "$work/old" >&2; exit 1
+    fi
+    rm -rf -- "$work"; work=""
     short="$dir"; [[ "$dir" != "$HOME"/* ]] || short="~${dir#"$HOME"}"
     printf '  Ondara %s is in %s\n' "$(cat "$dir/VERSION")" "$short"
     export ONDARA_INSTALL_CMD="/bin/bash -c \"\$(curl -fsSL https://raw.githubusercontent.com/$repo/main/install.sh)\""
@@ -132,7 +157,7 @@ while (($#)); do
             shift
             ;;
         --version|-v) echo "$ONDARA_VERSION"; exit 0 ;;
-        -h|--help) sed -n '2,35p' "$ROOT/install.sh" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,37p' "$ROOT/install.sh" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) die "unknown option: $1 (try --help)" ;;
     esac
     shift

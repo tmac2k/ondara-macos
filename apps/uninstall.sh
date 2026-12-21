@@ -40,11 +40,17 @@ recorded_app() { # <kind> <name>
     [[ "$1" == cask ]] && entry="$(app_entry "$1" "$2")" && app_path "$(app_field "$entry" 4)"
 }
 
+# Whether a record line names a Homebrew formula or cask; anything else is skipped.
+recorded_ok() { # <kind> <name>
+    case "$1" in formula|cask) ;; *) return 1 ;; esac
+    brew_name_ok "$2"
+}
+
 # Every app first, so nothing is removed while it runs.
 stop_all() {
     local kind name app
     while IFS='|' read -r kind name; do
-        [[ -n "$name" ]] || continue
+        recorded_ok "$kind" "$name" || continue
         if app="$(recorded_app "$kind" "$name")"; then stop_app "$app" || true
         else
             case "$name" in btop|htop) stop_command "$name" ;; esac
@@ -64,7 +70,11 @@ fi
 failed=0
 kept=()
 while IFS='|' read -r kind name; do
-    [[ -n "$name" ]] || continue
+    [[ -n "$kind$name" ]] || continue
+    if ! recorded_ok "$kind" "$name"; then
+        echo "  !  skipped a record that names no Homebrew app: $kind|$name" >&2
+        continue
+    fi
     if ! "$brew" list "--$kind" "$name" >/dev/null 2>&1; then
         echo "  =  $name (already removed)"
         continue

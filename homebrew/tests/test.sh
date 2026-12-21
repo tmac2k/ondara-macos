@@ -64,7 +64,7 @@ EOS
     cat >"$W/bin/sudo" <<EOS
 #!/bin/bash
 echo "sudo \$*" >>'$W/log'
-case "\$1" in -n|-v) exit 0 ;; rm) "\$@" ;; esac
+case "\$1" in -n|-v|-k) exit 0 ;; /bin/rm) "\$@" ;; esac
 exit 0
 EOS
     chmod +x "$W/bin/sudo"
@@ -77,6 +77,8 @@ EOS
         -e "s|^HOMEBREW_INSTALL_SHA256=.*|HOMEBREW_INSTALL_SHA256=\"$install_digest\"|" \
         -e "s|^HOMEBREW_UNINSTALL_SHA256=.*|HOMEBREW_UNINSTALL_SHA256=\"$uninstall_digest\"|" \
         -e "s|^CLT_DIR=.*|CLT_DIR=\"$W/clt\"|" \
+        -e "s|^SUDO=.*|SUDO=\"$W/bin/sudo\"|" \
+        -e "s|^HOMEBREW_PREFIXES=.*|HOMEBREW_PREFIXES=\"$PREFIX\"|" \
         -e "s|'=https'|'=file'|g" "$ORIGINAL_HB/homebrew.sh" >"$HB/homebrew.sh"
     export PATH="$W/bin:/usr/bin:/bin:/usr/sbin:/sbin"
     RECORD="$W/state/homebrew-installed.txt"
@@ -192,6 +194,30 @@ printf '\n# Different contents\n' >>"$W/scripts/uninstall.sh"
 check "rejects the changed uninstaller" test "$status" -ne 0
 check "never executes the uninstaller or sudo" test ! -s "$W/log"
 check "keeps Homebrew and the install record" test -x "$PREFIX/bin/brew" -a -f "$RECORD"
+
+echo "a recorded prefix Homebrew does not install to"
+setup strange-prefix
+"$HB/install.sh" >/dev/null 2>&1
+: >"$W/log"
+mkdir -p "$W/elsewhere/bin"; cp "$PREFIX/bin/brew" "$W/elsewhere/bin/brew"
+printf 'prefix|%s\n' "$W/elsewhere" >"$RECORD"
+"$HB/uninstall.sh" >"$W/out" 2>&1; status=$?
+check "is refused" test "$status" -ne 0
+check "says why" has "$W/out" "not one Homebrew installs to"
+check "never reaches sudo or the uninstaller" test ! -s "$W/log"
+check "leaves it and the record" test -x "$W/elsewhere/bin/brew" -a -f "$RECORD"
+
+echo "Uninstalling: ~/.zprofile is a link"
+setup zprofile-link
+mkdir -p "$W/dotfiles"; echo "# mine" >"$W/dotfiles/zprofile"; chmod 600 "$W/dotfiles/zprofile"
+ln -s "$W/dotfiles/zprofile" "$HOME/.zprofile"
+"$HB/install.sh" >/dev/null 2>&1
+"$HB/uninstall.sh" >/dev/null 2>&1
+check "the link stays a link" test -L "$HOME/.zprofile"
+check "the block is out of the file it points to" lacks "$W/dotfiles/zprofile" "brew shellenv"
+check "your line stays" has "$W/dotfiles/zprofile" "# mine"
+check "the file keeps its mode" test "$(stat -f %Lp "$W/dotfiles/zprofile")" = 600
+check "no temporary file is left" test -z "$(find "$W/dotfiles" "$HOME" -maxdepth 1 -name '.zprofile.ondara.*')"
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
 ((FAIL == 0))

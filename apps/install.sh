@@ -38,7 +38,7 @@ selected() { [[ -z "$ONLY" || ",$ONLY," == *",$1,"* ]]; }
 record() {
     ((DRY_RUN)) && return 0
     [[ -f "$APPS_MANIFEST" ]] && grep -qxF "$1|$2" "$APPS_MANIFEST" && return 0
-    mkdir -p "$(dirname "$APPS_MANIFEST")"
+    state_dir
     printf '%s|%s\n' "$1" "$2" >>"$APPS_MANIFEST"
 }
 

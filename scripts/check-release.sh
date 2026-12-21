@@ -12,4 +12,5 @@ work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
 git -C "$root" archive --format=tar "$ref" | /usr/bin/tar -xf - -C "$work"
 "$work/ondara-menu/install.sh" --check-release
-echo "$tag is ready: push the tag and publish a GitHub release for it."
+echo "$tag is ready: push the tag, run scripts/pin-release.sh ${tag#v} and commit it to main"
+echo "(the curl installer installs only releases it has a checksum for), then publish a GitHub release."

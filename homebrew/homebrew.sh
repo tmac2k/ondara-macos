@@ -12,6 +12,10 @@ HOMEBREW_UNINSTALL_URL="https://raw.githubusercontent.com/Homebrew/install/$HOME
 HOMEBREW_INSTALL_SHA256="8fd2f1a5287a7c2e3d7362924c677edcc04c5a0e16448c77132d056bc88cf1ed"
 HOMEBREW_UNINSTALL_SHA256="7e5576d1200bdf4fbd1fe38513f129139473ec39f04890ff5c7f1d05480af78a"
 CLT_DIR="/Library/Developer/CommandLineTools"
+# By full path, so nothing earlier on PATH stands in for it.
+SUDO="/usr/bin/sudo"
+# Where Homebrew's installer puts it; a recorded prefix that is neither is not acted on.
+HOMEBREW_PREFIXES="/opt/homebrew /usr/local"
 
 hb_download_script() {
     local url="$1" digest="$2" target="$3" actual
@@ -37,7 +41,7 @@ HOMEBREW_END="# <<< ondara homebrew"
 declare -F short_path >/dev/null || short_path() { case "$1" in "$HOME"/*) printf '~%s' "${1#"$HOME"}" ;; *) printf '%s' "$1" ;; esac; }
 
 hb_recorded() { [[ -f "$HOMEBREW_RECORD" ]] && awk -F'|' -v k="$1" '$1 == k { print $2; exit }' "$HOMEBREW_RECORD"; }
-hb_record() { mkdir -p "$STATE_DIR"; printf '%s|%s\n' "$1" "$2" >>"$HOMEBREW_RECORD"; }
+hb_record() { mkdir -p "$STATE_DIR"; chmod 700 "$STATE_DIR"; printf '%s|%s\n' "$1" "$2" >>"$HOMEBREW_RECORD"; }
 
 # Homebrew needs an administrator account (it asks for your password, and
 # makes its folder with sudo).
@@ -45,6 +49,21 @@ is_admin() { id -Gn 2>/dev/null | tr ' ' '\n' | grep -qx admin; }
 
 # Where a Homebrew prefix's brew is: <prefix>/bin/brew.
 hb_prefix_of() { dirname "$(dirname "$1")"; }
+
+hb_prefix_known() { [[ -n "$1" && " $HOMEBREW_PREFIXES " == *" $1 "* ]]; }
+
+# Drops the password sudo remembers, once this is done with it.
+hb_forget_sudo() { "$SUDO" -k 2>/dev/null || true; }
+
+# The file $1 itself, following a link to where it really is.
+hb_real_path() {
+    local path="$1" link
+    while [[ -L "$path" ]]; do
+        link="$(readlink "$path")"
+        case "$link" in /*) path="$link" ;; *) path="$(dirname "$path")/$link" ;; esac
+    done
+    printf '%s' "$path"
+}
 
 hb_has_block() { [[ -f "$1" ]] && grep -qxF -- "$HOMEBREW_BEGIN" "$1"; }
 

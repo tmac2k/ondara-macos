@@ -48,7 +48,7 @@ run() { if ((DRY_RUN)); then echo "    would run: $*"; else "$@"; fi; }
 # from the first install only: it is the file that was there before Ondara.
 record() {
     ((DRY_RUN)) && return 0
-    mkdir -p "$(dirname "$MANIFEST")"
+    mkdir -p "$STATE_DIR" && chmod 700 "$STATE_DIR"
     if manifest_has "$1"; then
         awk -F'|' -v OFS='|' -v d="$1" -v h="$3" '$1 == d { $3 = h } { print }' "$MANIFEST" >"$MANIFEST.tmp"
         mv "$MANIFEST.tmp" "$MANIFEST"

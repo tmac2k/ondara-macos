@@ -40,6 +40,10 @@ nvim_config_recorded && had_config=1
 # Ondara's files; one you edited is kept next to itself.
 while IFS='|' read -r kind path sha; do
     [[ "$kind" == file ]] || continue
+    if ! nvim_path_ok "$path"; then
+        echo "  !  skipped a record that names no file of Ondara's: $path" >&2
+        continue
+    fi
     if [[ ! -e "$path" && ! -L "$path" ]]; then
         echo "  =  $(short_path "$path") (already removed)"
     elif [[ -f "$path" && ! -L "$path" && "$(nvim_sha "$path")" == "$sha" ]]; then
@@ -75,6 +79,8 @@ fi
 # The folders Ondara made, deepest first, when nothing else is in them.
 awk -F'|' '$1 == "dir" { print length($2) "|" $2 }' "$NVIM_MANIFEST" | sort -t'|' -k1,1nr | cut -d'|' -f2- |
 while IFS= read -r dir; do
+    # Neovim's config folder, one in it, or one above it that Ondara made.
+    plain_path "$dir" && [[ "$dir" == "$NVIM_CONFIG" || "$dir" == "$NVIM_CONFIG"/* || "$NVIM_CONFIG" == "$dir"/* ]] || continue
     [[ -d "$dir" ]] || continue
     if ((DRY_RUN)); then
         [[ -n "$(ls -A "$dir" 2>/dev/null)" ]] || echo "    would run: rmdir $dir"
@@ -87,6 +93,10 @@ done
 # added to Ondara's in the meantime are kept, set aside in turn.
 while IFS='|' read -r kind path backup; do
     [[ "$kind" == aside ]] || continue
+    if ! nvim_path_ok "$path" || ! nvim_backup_ok "$path" "$backup"; then
+        echo "  !  skipped a record that names no config Ondara set aside: $path" >&2
+        continue
+    fi
     if [[ ! -e "$backup" && ! -L "$backup" ]]; then
         echo "  !  $(short_path "$backup") is gone; nothing to put back at $(short_path "$path")" >&2
         continue
@@ -117,6 +127,10 @@ fi
 while IFS='|' read -r kind name; do
     case "$kind" in
         formula|cask)
+            if ! brew_name_ok "$name"; then
+                echo "  !  skipped a record that names no Homebrew package: $kind|$name" >&2
+                continue
+            fi
             if ! "$brew" list "--$kind" "$name" >/dev/null 2>&1; then
                 echo "  =  $name (already removed)"
                 continue

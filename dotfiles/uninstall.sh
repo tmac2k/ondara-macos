@@ -73,12 +73,24 @@ untouched() {
 # (felixkratz/formulae/borders runs borders).
 command_for() { printf '%s' "${1##*/}"; }
 
+# The records are only files, so what they name is checked before it is acted
+# on. A config: a full path in your home folder with no . or .. in it, its
+# backup next to it as install.sh names one, and a SHA-256 or nothing.
+record_ok() { # <dest> <backup> <sha>
+    case "$1" in "$HOME"/*) ;; *) return 1 ;; esac
+    case "$1/" in */./*|*/../*) return 1 ;; esac
+    [[ -z "$2" || ( "$2" == "$1".bak.* && "${2#"$1".bak.}" != */* ) ]] || return 1
+    [[ -z "$3" || "$3" =~ ^[0-9a-f]{64}$ ]]
+}
+# A formula or tap: a Homebrew name that cannot pass for an option.
+brew_name_ok() { [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9@+._/-]*$ ]]; }
+
 # The formulae Ondara installed stop first, so nothing is removed while it runs.
 stop_packages() {
     local formula tap cmd
     [[ -s "$PACKAGE_MANIFEST" ]] || return 0
     while IFS='|' read -r formula tap; do
-        [[ -n "$formula" ]] || continue
+        [[ -n "$formula" ]] && brew_name_ok "$formula" || continue
         cmd="$(command_for "$formula")"
         if pgrep -xq "$cmd" 2>/dev/null; then
             echo "  ■  stopping $cmd"
@@ -95,6 +107,10 @@ unconfigured=()
 still_shipped=()
 [[ -s "$MANIFEST" ]] && while IFS='|' read -r dest backup sha; do
     [[ -n "$dest" ]] || continue
+    if ! record_ok "$dest" "$backup" "$sha"; then
+        echo "  !  skipped a record that names no config of Ondara's: $dest" >&2
+        continue
+    fi
     if ((RETIRED_ONLY)) && [[ -n "$(entry_for "$dest")" ]]; then
         still_shipped+=("$dest|$backup|$sha")
         continue
@@ -136,6 +152,10 @@ if [[ -s "$PACKAGE_MANIFEST" ]]; then
     if brew="$(find_brew)"; then
         while IFS='|' read -r formula tap; do
             [[ -n "$formula" ]] || continue
+            if ! brew_name_ok "$formula" || { [[ -n "$tap" ]] && ! brew_name_ok "$tap"; }; then
+                echo "  !  skipped a record that names no Homebrew formula: $formula" >&2
+                continue
+            fi
             cmd="$(command_for "$formula")"
             if "$brew" list --formula "${formula##*/}" >/dev/null 2>&1; then
                 echo "  -  $cmd (brew uninstall $formula)"

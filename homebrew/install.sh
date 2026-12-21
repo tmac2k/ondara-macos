@@ -32,8 +32,10 @@ fi
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/ondara-homebrew.XXXXXX")"
 keep_alive=""
+asked_sudo=0
 cleanup() {
     if [[ -n "$keep_alive" ]]; then { kill "$keep_alive"; wait "$keep_alive"; } 2>/dev/null || true; fi
+    ((asked_sudo == 0)) || hb_forget_sudo
     rm -rf -- "$WORK"
 }
 trap cleanup EXIT
@@ -42,16 +44,17 @@ echo "  ↓  Homebrew's installer ($HOMEBREW_INSTALL_URL)"
 hb_download_script "$HOMEBREW_INSTALL_URL" "$HOMEBREW_INSTALL_SHA256" "$WORK/install.sh" || exit 1
 
 # Homebrew's verified installer runs noninteractively and needs sudo ready.
-if ! sudo -n true 2>/dev/null; then
+if ! "$SUDO" -n true 2>/dev/null; then
     if [[ ! -t 0 ]] && ! { : </dev/tty; } 2>/dev/null; then
         echo "  !  Homebrew asks for your password: run this in a terminal." >&2
         exit 1
     fi
     echo "  Homebrew needs your Mac password to install."
-    sudo -v -p "  Password for $(id -un): " </dev/tty || { echo "  !  no password, so Homebrew was not installed" >&2; exit 1; }
+    "$SUDO" -v -p "  Password for $(id -un): " </dev/tty || { echo "  !  no password, so Homebrew was not installed" >&2; exit 1; }
 fi
 # Keep sudo ready while the installer runs: the Command Line Tools alone can take longer than sudo remembers.
-( while kill -0 "$$" 2>/dev/null; do sudo -n true 2>/dev/null; sleep 30; done ) &
+asked_sudo=1
+( while kill -0 "$$" 2>/dev/null; do "$SUDO" -n true 2>/dev/null; sleep 30; done ) &
 keep_alive=$!
 
 had_clt=0; [[ -d "$CLT_DIR" ]] && had_clt=1
@@ -78,7 +81,8 @@ if [[ "$prefix" != /usr/local ]]; then
     else
         [[ -e "$HOMEBREW_ZPROFILE" ]] || hb_record zprofile-created 1
         echo "  +  $(short_path "$HOMEBREW_ZPROFILE") (a marked block that puts brew on your PATH)"
-        printf '\n%s\neval "$(%s shellenv)"\n%s\n' "$HOMEBREW_BEGIN" "$brew" "$HOMEBREW_END" >>"$HOMEBREW_ZPROFILE"
+        # Quoted for the shell that reads it, whatever is in the path.
+        printf '\n%s\neval "$(%q shellenv)"\n%s\n' "$HOMEBREW_BEGIN" "$brew" "$HOMEBREW_END" >>"$HOMEBREW_ZPROFILE"
         hb_record zprofile "$HOMEBREW_ZPROFILE"
     fi
     if [[ "${ONDARA_NEW_SHELL:-}" == 1 ]]; then

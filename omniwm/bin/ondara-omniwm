@@ -62,6 +62,9 @@ export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
 
 die() { echo "ondara-omniwm: $*" >&2; exit 1; }
 
+# Makes the record folder, for you only.
+state_dir() { mkdir -p "$STATE_DIR" && chmod 700 "$STATE_DIR"; }
+
 app() {
     local dir
     for dir in /Applications "$HOME/Applications"; do
@@ -254,7 +257,7 @@ save_before() { # <settings|shell> <working file> <path>
     done
     file="$(before_file "$1" "$path")"
     [[ -e "$file" ]] && return 0
-    mkdir -p "$BEFORE_DIR"
+    state_dir; mkdir -p "$BEFORE_DIR"
     luau_get "$2" "$path" >"$file.tmp" && mv -f "$file.tmp" "$file"
 }
 # Sets path $3 in working copy $2 to the value in file $4, after keeping what
@@ -333,6 +336,27 @@ valid_shell_theme() {
         END { exit (bad || !bg) }' "$1"
 }
 
+# Whether a kept before-value is plain data (or nothing): tables of numbers,
+# true, false, nil, and strings without escapes. The file is only a record, so
+# anything else (a call, say) is not written back into OmniWM's settings.
+valid_before() {
+    awk '
+        BEGIN {
+            key = "([A-Za-z_][A-Za-z0-9_]*|\\[\"[A-Za-z0-9_ .-]*\"\\])[ \t]*=[ \t]*"
+            val = "(-?[0-9]+(\\.[0-9]+)?([eE][-+]?[0-9]+)?|true|false|nil|\"[^\"\\\\]*\")"
+            open = "^[ \t]*(" key ")?\\{[ \t]*$"
+            close_ = "^[ \t]*\\},?[ \t]*$"
+            item = "^[ \t]*(" key ")?" val ",?[ \t]*$"
+            flat = "^[ \t]*(" key ")?\\{([ \t]*" key val "[ \t]*,?)*[ \t]*\\},?[ \t]*$"
+        }
+        /^[ \t]*$/ { next }
+        $0 ~ open || $0 ~ close_ || $0 ~ item || $0 ~ flat { next }
+        { bad = 1; exit }
+        END { exit bad }' "$1"
+}
+# Whether a before-value's path is a dotted run of plain keys.
+valid_before_path() { [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z_][A-Za-z0-9_-]*)*$ ]]; }
+
 # The shell profile in use: shell.luau's profile, or default.
 shell_profile() {
     local p
@@ -347,7 +371,7 @@ migrate_legacy() {
     local work file line value
     [[ -e "$LEGACY_BORDERS" || -e "$LEGACY_TEXT" || -e "$LEGACY_SHELL" ]] || return 0
     [[ -f "$(real_path "$SETTINGS")" ]] || return 0
-    mkdir -p "$BEFORE_DIR"
+    state_dir; mkdir -p "$BEFORE_DIR"
     work="$(mktemp -d "${TMPDIR:-/tmp}/ondara-omniwm.XXXXXX")"
     if [[ -s "$LEGACY_BORDERS" ]] && valid_fragment "$LEGACY_BORDERS"; then
         for value in color darkColor gradient; do
@@ -480,6 +504,10 @@ restore_borders() {
             begin_edit "$target"
             for file in "$BEFORE_DIR/$which@"*.luau; do
                 path="${file##*/$which@}"; path="${path%.luau}"
+                if ! valid_before_path "$path" || ! valid_before "$file"; then
+                    echo "ondara-omniwm: $(basename "$file") is not a value Ondara kept; left $path as it is" >&2
+                    continue
+                fi
                 luau_set "$EDIT_FILE" "$path" "$file" || true
             done
             commit_edit || true
@@ -532,7 +560,7 @@ workspace_keys() {
     local target id key now
     target="$(real_path "$SETTINGS")"
     [[ -f "$target" && ! -e "$WORKSPACE_KEYS_SET" ]] || return 0
-    mkdir -p "$STATE_DIR"
+    state_dir
     : >"$WORKSPACE_KEYS_SET"
     while IFS='|' read -r id key; do
         now="$(hotkey_binding "$target" "$id")"

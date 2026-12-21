@@ -10,11 +10,8 @@ themes_ready() { [[ -f "$ROOT/themes/VERSION" && -d "$ROOT/themes/themes" && -d 
 # A value from themes.lock (version, sha256).
 themes_lock() { sed -n "s/^$1=//p" "$ROOT/themes.lock" 2>/dev/null | head -n 1; }
 
-themes_sha256() {
-    if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1
-    else shasum -a 256 "$1" | cut -d' ' -f1
-    fi
-}
+# macOS's own tools by full path, so nothing earlier on PATH stands in for them.
+themes_sha256() { /usr/bin/shasum -a 256 "$1" | cut -d' ' -f1; }
 
 themes_in_clone() { [[ -e "$ROOT/.git" && -f "$ROOT/.gitmodules" ]] && command -v git >/dev/null 2>&1; }
 
@@ -44,29 +41,35 @@ sync_themes() {
 
 # Makes themes/ ready, or prints why it can't and fails.
 ensure_themes() {
+    local version sha url work actual have
     sync_themes
-    themes_ready && return 0
+    version=$(themes_lock version)
+    if themes_ready; then
+        themes_in_clone && return 0
+        # Outside a clone only themes.lock pins themes/: it has to be that release.
+        have="$(tr -d '[:space:]' <"$ROOT/themes/VERSION" 2>/dev/null)"
+        [[ -n "$version" && "$have" == "$version" ]] && return 0
+        echo "themes/ is ondara-themes ${have:-of no version}, not the ${version:-release} themes.lock pins; move it away to download that one" >&2
+        return 1
+    fi
     if themes_in_clone; then
         git -C "$ROOT" submodule update --init themes && themes_ready && return 0
         echo "Couldn't check out the themes submodule; trying the pinned release" >&2
     fi
-    local version sha url work actual
-    version=$(themes_lock version)
     sha=$(themes_lock sha256)
     [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "themes.lock names no ondara-themes version" >&2; return 1; }
     [[ "$sha" =~ ^[0-9a-f]{64}$ ]] ||
         { echo "themes.lock has no SHA-256 for ondara-themes $version (run scripts/pin-themes.sh $version)" >&2; return 1; }
-    command -v curl >/dev/null 2>&1 || { echo "curl is needed to download ondara-themes $version" >&2; return 1; }
     url="https://github.com/$THEMES_REPO/archive/refs/tags/v$version.tar.gz"
     work=$(mktemp -d) || return 1
-    if ! curl -q -fsSL --proto '=https' --proto-redir '=https' --retry 2 -o "$work/themes.tar.gz" "$url"; then
+    if ! /usr/bin/curl -q -fsSL --proto '=https' --proto-redir '=https' --retry 2 -o "$work/themes.tar.gz" "$url"; then
         rm -rf "$work"; echo "Couldn't download $url" >&2; return 1
     fi
     actual=$(themes_sha256 "$work/themes.tar.gz")
     if [[ "$actual" != "$sha" ]]; then
         rm -rf "$work"; echo "ondara-themes $version doesn't match themes.lock (got $actual)" >&2; return 1
     fi
-    mkdir "$work/themes" && tar -xzf "$work/themes.tar.gz" -C "$work/themes" --strip-components 1 || { rm -rf "$work"; return 1; }
+    mkdir "$work/themes" && /usr/bin/tar -xzf "$work/themes.tar.gz" -C "$work/themes" --strip-components 1 || { rm -rf "$work"; return 1; }
     if [[ "$(tr -d '[:space:]' <"$work/themes/VERSION" 2>/dev/null)" != "$version" ]]; then
         rm -rf "$work"; echo "The ondara-themes download isn't version $version" >&2; return 1
     fi

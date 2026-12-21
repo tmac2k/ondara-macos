@@ -34,7 +34,7 @@ tool_names() {
 }
 tool_known() { [[ ",$(tool_names)," == *",$1,"* ]]; }
 
-manifest_has() { [[ -f "$MANIFEST" ]] && grep -qF "$1|" "$MANIFEST"; }
+manifest_has() { [[ -f "$MANIFEST" ]] && awk -F'|' -v d="$1" '$1 == d { found = 1; exit } END { exit !found }' "$MANIFEST"; }
 
 sha256() { shasum -a 256 "$1" | cut -d' ' -f1; }
 

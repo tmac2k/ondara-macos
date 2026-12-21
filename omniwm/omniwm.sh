@@ -13,7 +13,7 @@ OMNIWM_BIN="$HOME/.local/bin/ondara-omniwm"
 # OmniWM now starts at login by its own setting; install.sh and uninstall.sh remove this.
 OMNIWM_AGENT_LABEL="io.github.tmac2k.ondara.omniwm-login"
 OMNIWM_AGENT_PLIST="$HOME/Library/LaunchAgents/$OMNIWM_AGENT_LABEL.plist"
-OMNIWM_MENU_FILE="${ONDARA_CONFIG:-$HOME/.config/ondara}/menu/commands/omniwm.toml"
+OMNIWM_MENU_FILE="${ONDARA_CONFIG_DIR:-$HOME/.config/ondara}/menu/commands/omniwm.toml"
 OMNIWM_SETTINGS="${XDG_CONFIG_HOME:-$HOME/.config}/omniwm/settings.luau"
 
 # Ondara's widgets for OmniWM's menu bar, each in the shell's top-level widgets
@@ -189,7 +189,7 @@ omniwm_logo_install() { omniwm_logo_change "${1:-ondara}"; }
 omniwm_logo_remove() { omniwm_logo_change apple; }
 
 omniwm_record() {
-    mkdir -p "$OMNIWM_STATE_DIR"
+    mkdir -p "$OMNIWM_STATE_DIR" && chmod 700 "$OMNIWM_STATE_DIR"
     omniwm_forget "$1"
     printf '%s|%s\n' "$1" "$2" >>"$OMNIWM_MANIFEST"
 }

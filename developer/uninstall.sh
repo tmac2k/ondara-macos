@@ -82,6 +82,10 @@ fi
 while IFS='|' read -r kind name; do
     case "$kind" in
         formula|cask)
+            if ! brew_name_ok "$name"; then
+                echo "  !  skipped a record that names no Homebrew package: $kind|$name" >&2
+                continue
+            fi
             if ! "$brew" list "--$kind" "$name" >/dev/null 2>&1; then
                 echo "  =  $name (already removed)"
                 continue
@@ -91,6 +95,11 @@ while IFS='|' read -r kind name; do
             run "$brew" uninstall "--$kind" "$name" || { echo "  !  brew uninstall --$kind $name failed" >&2; failed=1; }
             ;;
         binary|script)
+            # Only the one place Ondara puts it; a record naming another file is not acted on.
+            if [[ "$name" != "$HOME/.local/bin/starship" ]]; then
+                echo "  !  skipped a record that is not Ondara's Starship: $name" >&2
+                continue
+            fi
             [[ -f "$name" ]] || continue
             echo "  -  $(short_path "$name") (Starship, installed without Homebrew)"
             run rm -f -- "$name"

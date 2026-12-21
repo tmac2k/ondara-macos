@@ -57,7 +57,7 @@ selected() { [[ -z "$ONLY" || ",$ONLY," == *",$1,"* ]]; }
 record() {
     ((DRY_RUN)) && return 0
     dev_recorded "$1" && return 0
-    mkdir -p "$(dirname "$DEV_MANIFEST")"
+    state_dir
     printf '%s\n' "$1" >>"$DEV_MANIFEST"
 }
 

@@ -39,7 +39,7 @@ todo=()
 # Records one fact about what Ondara did (see mouse.sh).
 mark() { # <record file> [content]
     ((DRY_RUN)) && return 0
-    mkdir -p "$RECORD_DIR"
+    state_dir; mkdir -p "$RECORD_DIR"
     printf '%s\n' "${2:-}" >"$1"
 }
 
@@ -125,7 +125,7 @@ case "$outcome" in
 esac
 if [[ "$outcome" == added || "$outcome" == updated || "$outcome" == unchanged ]]; then
     if ! ((DRY_RUN)); then
-        mkdir -p "$RECORD_DIR"
+        state_dir; mkdir -p "$RECORD_DIR"
         printf '%s\n' "$wanted" >"$SCHEME_RECORD"
         mark "$CONFIG_RECORD" "$config"
         ((existed)) || mark "$CREATED_RECORD"

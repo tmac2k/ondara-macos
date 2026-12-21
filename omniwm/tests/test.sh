@@ -295,6 +295,16 @@ kc theme 2>"$W/err"
 check "an OmniWM older than 0.9 is reported" grep -q 'older than 0.9' "$W/err"
 check "  and nothing is written" bash -c "test ! -e '$S' && test ! -e '$KT'"
 
+echo "A kept value that is not plain data"
+colors_setup tampered ""
+kc theme
+printf 'os.execute("touch %s")\n' "$W/ran" >"$H/state/omniwm-before/settings@borders.color.luau"
+kc restore-borders 2>"$W/err"
+check "is not written into settings.luau" not grep -q 'os.execute' "$S"
+check "  and it says so" grep -q 'not a value Ondara kept' "$W/err"
+check "  while the bar's values still go back" same "$SH" "$W/shell-before.luau"
+check "the record folder is yours only" test "$(stat -f %Lp "$H/state")" = 700
+
 echo "Colors kept by Ondara for OmniWM 0.8"
 # OmniWM 0.9 converted settings that hold Ondara's colors; the colors from
 # before Ondara are in the TOML state files Ondara kept then.
