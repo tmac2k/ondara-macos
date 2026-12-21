@@ -75,10 +75,17 @@ app="$work/$name.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin" "$app/Contents/MacOS/$name"
 sed -e "s/__BUILD__/$(date +%Y%m%d%H%M)/" -e "s/__VERSION__/$version/" "$here/Info.plist.in" > "$app/Contents/Info.plist"
+# The hardened runtime for every release build, ad hoc ones too: without it any
+# process of yours could load code into the app. A debug build stays attachable.
 sign_options=()
-[[ "$identity" != "Developer ID Application:"* ]] || sign_options=(--options runtime --timestamp --entitlements "$here/Release.entitlements")
+[[ "$config" == debug ]] || sign_options=(--options runtime --entitlements "$here/Release.entitlements")
+[[ "$identity" != "Developer ID Application:"* ]] || sign_options+=(--timestamp)
 codesign --force --sign "$identity" "${sign_options[@]}" "$app"
 codesign --verify --strict "$app"
+if [[ "$config" != debug ]] && ! codesign -dv "$app" 2>&1 | grep -q 'flags=.*runtime'; then
+  echo "signing failed: the app does not have the hardened runtime" >&2
+  exit 1
+fi
 if ((package)); then
   zip="OndaraMenu-$version-x86_64-arm64.zip"
   lipo "$app/Contents/MacOS/$name" -verify_arch arm64 && lipo "$app/Contents/MacOS/$name" -verify_arch x86_64

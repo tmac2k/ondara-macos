@@ -91,6 +91,23 @@ remove_path() {
     if [[ -e "$1" || -L "$1" ]]; then rm -rf -- "$1"; fi
 }
 
+# True for a folder that is Ondara Menu's by its name or by what is in it. The config and
+# state folders can come from the environment, which may name a folder that holds more.
+app_dir() {
+    local dir="${1%/}"
+    case "$dir" in
+        ""|"$HOME"|"$HOME/.config"|"$HOME/Library"|"$HOME/Library/Application Support"|"$HOME/Documents"|"$HOME/Desktop") return 1 ;;
+    esac
+    [[ "$dir" == /* ]] || return 1
+    [[ "${dir##*/}" == ondara-menu || -f "$dir/config.toml" || -f "$dir/usage.json" || -S "$dir/menu.sock" || -d "$dir/integrations/omarchy" ]]
+}
+
+# Removes the config or state folder, checked again at the time it goes.
+remove_app_dir() {
+    app_dir "$1" || { echo "refusing to remove '$1': it does not look like an Ondara Menu folder"; return 1; }
+    remove_path "$1"
+}
+
 wait_for_launcher() {
     local i
     for ((i=0; i<40; i++)); do
@@ -205,11 +222,15 @@ scan() {
     if [[ ${#FONT_FILES[@]} -gt 0 ]]; then
         add_item "JetBrainsMono Nerd Font" "${#FONT_FILES[@]} file(s) install.sh added to ~/Library/Fonts" remove_fonts
     fi
-    if [[ -e "$config" ]]; then
-        add_item "Config and themes" "$(short_path "$config") · your edits are deleted" remove_path "$config"
+    if app_dir "$config"; then
+        add_item "Config and themes" "$(short_path "$config") · your edits are deleted" remove_app_dir "$config"
+    elif [[ -e "$config" ]]; then
+        printf '  %s is not an Ondara Menu folder; it is left alone.\n' "$(short_path "$config")" >&2
     fi
-    if [[ -e "$state" ]]; then
-        add_item "Usage history, socket, Omarchy themes" "$(short_path "$state")" remove_path "$state"
+    if app_dir "$state"; then
+        add_item "Usage history, socket, Omarchy themes" "$(short_path "$state")" remove_app_dir "$state"
+    elif [[ -e "$state" ]]; then
+        printf '  %s is not an Ondara Menu folder; it is left alone.\n' "$(short_path "$state")" >&2
     fi
     count=0
     for path in "${LEFTOVERS[@]}"; do [[ -e "$path" ]] && count=$((count+1)); done

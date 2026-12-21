@@ -75,9 +75,11 @@ public struct OmarchyThemeService: Sendable {
                 return try await installOfficial(name, pinned: fallback)
             }
         }
-        if let pinned, !OmarchyNames.isRefSafe(pinned) { throw OmarchyInstallError("'\(pinned)' is not an Omarchy release") }
+        if let pinned, !OmarchyNames.isReleaseTag(pinned) { throw OmarchyInstallError("'\(pinned)' is not an Omarchy release") }
+        // The revision goes into URL paths, and can come from the cache file.
+        if let revision, !Self.isCommit(revision) { throw OmarchyInstallError("'\(revision.prefix(60))' is not a commit") }
         let sha: String
-        if let pinned { sha = pinned } else if let revision { sha = revision } else { sha = try await headRevision(of: endpoints.officialRepo) }
+        if let pinned { sha = try releaseRevision(pinned) } else if let revision { sha = revision } else { sha = try await headRevision(of: endpoints.officialRepo) }
         let download = library.stagingDirectory + "/download-" + UUID().uuidString
         defer { try? FileManager.default.removeItem(atPath: download) }
         try? FileManager.default.createDirectory(atPath: download, withIntermediateDirectories: true)
@@ -118,6 +120,18 @@ public struct OmarchyThemeService: Sendable {
                                    complete: complete, notes: notes)
     }
 
+    static func isCommit(_ text: String) -> Bool { text.count == 40 && text.allSatisfy { $0.isASCII && $0.isHexDigit } }
+
+    /// The commit a release tag of the official repository points at, so the
+    /// tag is known to be Omarchy's own. Without Git the tag itself is used.
+    private func releaseRevision(_ tag: String) throws(OmarchyInstallError) -> String {
+        let location = OmarchyGitLocation(repository: "\(endpoints.github)/\(endpoints.officialOwner)/\(endpoints.officialRepo)", ref: nil, subpath: nil)
+        let found: String?
+        do { found = try OmarchyGit.tagRevision(location, tag: tag) } catch { return tag }
+        guard let found else { throw OmarchyInstallError("Omarchy has no release '\(tag)'") }
+        return found
+    }
+
     /// The commit an official repository's default branch is at. Asked of Git,
     /// which GitHub does not count against the API's 60 requests an hour; of
     /// the API only where Git is missing or fails.
@@ -130,7 +144,7 @@ public struct OmarchyThemeService: Sendable {
         }
         let location = OmarchyGitLocation(repository: "\(endpoints.github)/\(endpoints.officialOwner)/\(repo)", ref: nil, subpath: nil)
         let gitTimeout = try remaining(OmarchyGit.timeout)
-        if let sha = try? OmarchyGit.remoteRevision(location, timeout: gitTimeout), sha.count == 40, sha.allSatisfy(\.isHexDigit) { return sha }
+        if let sha = try? OmarchyGit.remoteRevision(location, timeout: gitTimeout), Self.isCommit(sha) { return sha }
         let head = "\(endpoints.githubAPI)/repos/\(endpoints.officialOwner)/\(repo)/commits/HEAD"
         var transfer = http
         transfer.maxSeconds = try remaining(http.maxSeconds)
@@ -205,11 +219,12 @@ public struct OmarchyThemeService: Sendable {
     }
 
     /// The Omarchy release a catalog entry for an official theme points at
-    /// (`.../omarchy/tree/v4.0.6/themes/<name>`), if it does.
+    /// (`.../omarchy/tree/v4.0.6/themes/<name>`), if it does. Only a release
+    /// tag: the catalog is someone else's, and must not pick the commit.
     public func officialRelease(of theme: OmarchyCommunityTheme) -> String? {
         guard theme.builtin, let loc = try? OmarchyGitLocation.parse(theme.repository),
               loc.repository.lowercased() == "https://github.com/\(endpoints.officialOwner)/\(endpoints.officialRepo)",
-              loc.subpath == "\(endpoints.officialThemesPath)/\(theme.slug)", let ref = loc.ref, OmarchyNames.isRefSafe(ref) else { return nil }
+              loc.subpath == "\(endpoints.officialThemesPath)/\(theme.slug)", let ref = loc.ref, OmarchyNames.isReleaseTag(ref) else { return nil }
         return ref
     }
 

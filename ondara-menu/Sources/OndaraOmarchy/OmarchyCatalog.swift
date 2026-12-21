@@ -13,7 +13,10 @@ public struct OmarchyCommunityTheme: Sendable, Equatable, Codable {
     public var previewURL: String?
     /// The palette the catalog advertises, used for previews before installing.
     public var colors: [String: String]
+    /// What the catalog's own scan flagged ("suspicious file: install.sh").
     public var securityWarnings: [String]
+
+    public var isFlagged: Bool { !securityWarnings.isEmpty }
 }
 
 public struct OmarchyOfficialListing: Sendable, Equatable, Codable {
@@ -116,15 +119,18 @@ public enum OmarchyCatalogFormat {
             throw OmarchyInstallError("the community catalog's format changed (no themes list)")
         }
         let themes = list.compactMap { e -> OmarchyCommunityTheme? in
+            // Text from the catalog goes on menu rows and into files: one line, bounded.
             guard let slug = e["slug"] as? String, OmarchyNames.isValid(slug),
-                  let name = e["name"] as? String, !name.isEmpty,
+                  let name = (e["name"] as? String).map(OmarchyNames.clean), !name.isEmpty,
                   let repo = e["repository"] as? String, repo.lowercased().hasPrefix("https://") else { return nil }
             let colors = (e["colors"] as? [String: Any] ?? [:]).compactMapValues { $0 as? String }
+            let warnings = (e["security_warnings"] as? [Any] ?? []).prefix(10)
+                .map { OmarchyNames.plain($0 as? String ?? "flagged", max: 120) }.map { $0.isEmpty ? "flagged" : $0 }
             return OmarchyCommunityTheme(
-                slug: slug, name: String(name.prefix(80)), author: (e["author"] as? String).map { String($0.prefix(60)) },
-                description: (e["description"] as? String).map { String($0.prefix(200)) }, repository: repo,
+                slug: slug, name: name, author: (e["author"] as? String).map { OmarchyNames.plain($0, max: 60) },
+                description: (e["description"] as? String).map { OmarchyNames.plain($0, max: 200) }, repository: repo,
                 builtin: e["builtin"] as? Bool ?? false, previewURL: e["preview_url"] as? String, colors: colors,
-                securityWarnings: (e["security_warnings"] as? [String]) ?? [])
+                securityWarnings: Array(warnings))
         }
         guard !themes.isEmpty || list.isEmpty else { throw OmarchyInstallError("the community catalog's entries changed format") }
         return themes

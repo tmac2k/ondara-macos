@@ -61,9 +61,34 @@ public struct TOMLError: Error, Equatable, CustomStringConvertible {
 }
 
 public enum TOML {
-    public static func parse(_ text: String) throws(TOMLError) -> TOMLTable {
+    /// `maxEntries` caps keys and table headers, for files someone else wrote:
+    /// a table is copied on every insert, so a huge file would cost seconds.
+    public static func parse(_ text: String, maxEntries: Int? = nil) throws(TOMLError) -> TOMLTable {
         var parser = Parser(bytes: Array(text.utf8))
+        parser.maxEntries = maxEntries
         return try parser.document()
+    }
+
+    /// The inside of a basic string (`"..."`): quotes, backslashes, and control
+    /// characters escaped, so the text cannot end the string or its line.
+    public static func escape(_ text: String) -> String {
+        var out = ""
+        for scalar in text.unicodeScalars {
+            switch scalar {
+            case "\"": out += "\\\""
+            case "\\": out += "\\\\"
+            case "\n": out += "\\n"
+            case "\t": out += "\\t"
+            case "\r": out += "\\r"
+            default:
+                if scalar.value < 0x20 || (0x7F...0x9F).contains(scalar.value) || scalar.value == 0x2028 || scalar.value == 0x2029 {
+                    out += String(format: "\\u%04X", scalar.value)
+                } else {
+                    out.unicodeScalars.append(scalar)
+                }
+            }
+        }
+        return out
     }
 }
 
@@ -72,6 +97,8 @@ private struct Parser {
     var i = 0
     var line = 1
     var depth = 0
+    var maxEntries: Int?
+    var entries = 0
 
     // Parsing recurses on nested values and dotted keys. Themes are untrusted
     // input, so a file must not be able to run the stack out and crash the app.
@@ -88,6 +115,11 @@ private struct Parser {
 
     func fail(_ message: String) -> TOMLError { TOMLError(line: line, message: message) }
 
+    mutating func countEntry() throws(TOMLError) {
+        entries += 1
+        if let maxEntries, entries > maxEntries { throw fail("more than \(maxEntries) keys and tables") }
+    }
+
     mutating func document() throws(TOMLError) -> TOMLTable {
         var root = TOMLTable()
         var current: [String] = []
@@ -96,6 +128,7 @@ private struct Parser {
             if atEnd { break }
             if c == UInt8(ascii: "[") {
                 let headerLine = line
+                try countEntry()
                 if peek(1) == UInt8(ascii: "[") {
                     i += 2
                     let path = try keyPath()
@@ -124,6 +157,7 @@ private struct Parser {
                 continue
             }
             let keyLine = line
+            try countEntry()
             let path = try keyPath()
             skipBlank(newlines: false)
             try expect("=")
@@ -279,6 +313,7 @@ private struct Parser {
         while true {
             skipBlank(newlines: false)
             let keyLine = line
+            try countEntry()
             let path = try keyPath()
             try expect("=")
             skipBlank(newlines: false)

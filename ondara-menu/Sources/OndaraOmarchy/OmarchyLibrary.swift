@@ -179,6 +179,8 @@ public struct OmarchyLibrary: Sendable {
         let fm = FileManager.default
         // Whole seconds: what the ISO 8601 metadata keeps.
         let now = Date(timeIntervalSince1970: now.timeIntervalSince1970.rounded(.down))
+        // The name goes on menu rows, into config files, and to the theme manager.
+        let name = OmarchyNames.clean(name).isEmpty ? "Theme" : OmarchyNames.clean(name)
         let id = source.themeID
         let slug = Self.slug(for: id)
         let stage = stagingDirectory + "/" + UUID().uuidString
@@ -355,15 +357,24 @@ public enum SafeThemeCopy {
                 warnings.append("\(name) is too large; skipped")
                 continue
             }
-            do { try fm.copyItem(atPath: path, toPath: destination + "/" + name) } catch {
+            guard var data = read(path, limit: limit) else {
+                if name == "colors.toml" { throw OmarchyInstallError("colors.toml is unreadable, a symlink, or not a file; refused") }
+                warnings.append("\(name) is unreadable or not a file; skipped")
+                continue
+            }
+            if name == "colors.toml" {
+                // Kept as Ondara writes it, not as the theme did.
+                guard let text = String(data: data, encoding: .utf8) else { throw OmarchyInstallError("colors.toml is not UTF-8 text") }
+                do { data = Data(try OmarchyPalette.canonicalTOML(text).utf8) } catch { throw OmarchyInstallError(error.message) }
+            }
+            do { try data.write(to: URL(fileURLWithPath: destination + "/" + name)) } catch {
                 throw OmarchyInstallError("could not copy \(name): \(error.localizedDescription)")
             }
         }
         // An older theme: its palette from alacritty.toml (that file is not kept).
         let alacritty = source + "/alacritty.toml"
         if !fm.fileExists(atPath: destination + "/colors.toml"), fileType(alacritty) == .typeRegular {
-            guard let size = fileSize(alacritty), size <= OmarchyAlacritty.maxBytes,
-                  let data = fm.contents(atPath: alacritty), let text = String(data: data, encoding: .utf8) else {
+            guard let data = read(alacritty, limit: OmarchyAlacritty.maxBytes), let text = String(data: data, encoding: .utf8) else {
                 throw OmarchyInstallError("alacritty.toml is unreadable or larger than 64 KB")
             }
             do {
@@ -417,13 +428,27 @@ public enum SafeThemeCopy {
 
     /// The file's bytes when it is a PNG, JPEG, or WebP under the size limit.
     static func readImage(_ path: String) -> Data? {
-        guard let size = fileSize(path), size <= maxImageBytes, let data = FileManager.default.contents(atPath: path), isImage(data) else { return nil }
+        guard let data = read(path, limit: maxImageBytes), isImage(data) else { return nil }
+        return data
+    }
+
+    /// A regular file's bytes, up to `limit`. The file is opened without
+    /// following a link and checked once open, so swapping it for a link
+    /// between the check and the read gets nothing.
+    static func read(_ path: String, limit: Int) -> Data? {
+        let fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { return nil }
+        let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size <= limit else { return nil }
+        // An empty file (light.mode) reads as nil.
+        guard let data = try? file.read(upToCount: limit + 1) ?? Data(), data.count <= limit else { return nil }
         return data
     }
 
     /// A Git LFS placeholder in place of the real file.
     static func isLFSPointer(_ path: String) -> Bool {
-        guard let size = fileSize(path), size < 1024, let data = FileManager.default.contents(atPath: path) else { return false }
+        guard let data = read(path, limit: 1023) else { return false }
         return String(decoding: data.prefix(40), as: UTF8.self).hasPrefix("version https://git-lfs")
     }
 

@@ -96,6 +96,7 @@ public struct ThemeAppearance: Sendable, Equatable, Codable {
     public func validate() -> [String] {
         var problems: [String] = []
         if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { problems.append("no name") }
+        if name.unicodeScalars.contains(where: { $0.value < 0x20 || (0x7F...0x9F).contains($0.value) }) { problems.append("the name has control characters") }
         if appearance != "dark" && appearance != "light" { problems.append("appearance must be dark or light") }
         if border.isEmpty { problems.append("no border color") }
         let all = [background, foreground, muted, accent, selectionBackground, selectionForeground, separator,

@@ -326,7 +326,7 @@ let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC
         #expect(throws: OmarchyInstallError.self) { try library.install(from: src, source: source, name: "Theme") }
         let after = library.record(id: first.id)
         #expect(after?.appearance == first.appearance)
-        #expect(try String(contentsOfFile: library.themeDirectory(first.slug) + "/colors.toml", encoding: .utf8) == tokyoNight)
+        #expect(try String(contentsOfFile: library.themeDirectory(first.slug) + "/colors.toml", encoding: .utf8) == OmarchyPalette.canonicalTOML(tokyoNight))
         // A good update replaces it.
         try Data(latte.utf8).write(to: URL(fileURLWithPath: src + "/colors.toml"))
         let updated = try library.install(from: src, source: source, name: "Theme")
@@ -391,7 +391,7 @@ let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC
         let updated = try library.install(from: folder, source: source, name: "Theme")
         #expect(FileManager.default.fileExists(atPath: newRecord))
         #expect(!FileManager.default.fileExists(atPath: oldRecord))
-        #expect(try String(contentsOfFile: theme + "/colors.toml", encoding: .utf8) == latte)
+        #expect(try String(contentsOfFile: theme + "/colors.toml", encoding: .utf8) == OmarchyPalette.canonicalTOML(latte))
         #expect(library.record(id: updated.id) == updated)
     }
 
@@ -781,5 +781,140 @@ struct LiveUpstreamTests {
         #expect(OmarchyNames.menuTitle("Nord", official: false, officialNames: ["Nord"]) == "Omarchy Nord (Community)")
         #expect(OmarchyNames.menuTitle("nord", official: false, officialNames: ["Nord"]) == "Omarchy nord (Community)")
         #expect(OmarchyNames.menuTitle("Nord", official: true, officialNames: ["Nord"]) == "Omarchy Nord")
+    }
+}
+
+// MARK: - Untrusted names, refs, and files
+
+@Suite struct HardeningTests {
+    private func entry(_ slug: String, _ repo: String, builtin: Bool = true) -> OmarchyCommunityTheme {
+        OmarchyCommunityTheme(slug: slug, name: slug, author: nil, description: nil, repository: repo, builtin: builtin,
+                              previewURL: nil, colors: [:], securityWarnings: [])
+    }
+
+    @Test func namesAreOneLineWithoutQuotes() throws {
+        #expect(OmarchyNames.clean("Tokyo \"Night\"\n[[command]]\\") == "Tokyo Night [[command]]")
+        #expect(OmarchyNames.clean(String(repeating: "x", count: 200)).count == 80)
+        #expect(OmarchyNames.clean("\u{1B}[31m\u{0}") == "[31m")
+        // Percent-escapes are decoded before the checks.
+        for url in ["https://github.com/a/b%0Ax", "https://github.com/a/b%00", "https://github.com/a/b/tree/main/t%1Bx", "https://github.com/a/%2E%2E/b"] {
+            #expect(throws: OmarchyInstallError.self, "\(url)") { try OmarchyGitLocation.parse(url) }
+        }
+        #expect(try OmarchyGitLocation.parse("https://github.com/a/omarchy-my%22x-theme").themeName == "Myx")
+        // Whatever name reaches the library, the record's is clean.
+        let s = Scratch()
+        let src = s.folder("t", ["colors.toml": tokyoNight])
+        let rec = try OmarchyLibrary(root: s.path + "/o").install(from: src, source: OmarchySource(kind: .local, location: src), name: "A\"\nname = \"B")
+        #expect(rec.name == "A name = B" && rec.appearance.name == rec.name)
+        var appearance = rec.appearance
+        appearance.name = "two\nlines"
+        #expect(appearance.validate().contains { $0.contains("control") })
+    }
+
+    @Test func catalogTextIsCleaned() throws {
+        let json = #"{"themes":[{"slug":"x","name":"X\"\n[[command]]","author":"me\u001b[0m","description":"a\nb","repository":"https://github.com/a/b","security_warnings":["bad\nfile", 7]}]}"#
+        let theme = try #require(try OmarchyCatalogFormat.community(Data(json.utf8)).first)
+        #expect(theme.name == "X [[command]]")
+        #expect(theme.author == "me [0m" && theme.description == "a b")
+        #expect(theme.securityWarnings == ["bad file", "flagged"] && theme.isFlagged)
+        // A name that is nothing but what gets removed is not an entry.
+        #expect(throws: OmarchyInstallError.self) {
+            try OmarchyCatalogFormat.community(Data(#"{"themes":[{"slug":"x","name":"\"\n","repository":"https://github.com/a/b"}]}"#.utf8))
+        }
+    }
+
+    @Test func onlyReleaseTagsNameAnOfficialRelease() async {
+        #expect(OmarchyNames.isReleaseTag("v4.0.6") && OmarchyNames.isReleaseTag("v10.12.3"))
+        for ref in ["", "v", "v4", "v4.0", "4.0.6", "v4.0.6-rc1", "v4.0.6/x", "v4..6", "main", "quattro", String(repeating: "ab", count: 20), "v٤.0.6"] {
+            #expect(!OmarchyNames.isReleaseTag(ref), "\(ref)")
+        }
+        let service = OmarchyThemeService(library: OmarchyLibrary(root: Scratch().path))
+        let sha = String(repeating: "ab", count: 20)
+        #expect(service.officialRelease(of: entry("x", "https://github.com/omacom/omarchy/tree/\(sha)/themes/x")) == nil)
+        #expect(service.officialRelease(of: entry("x", "https://github.com/omacom/omarchy/tree/main/themes/x")) == nil)
+        #expect(service.officialRelease(of: entry("x", "https://github.com/omacom/omarchy/tree/v4.0.6/themes/x")) == "v4.0.6")
+        // Refused before anything is fetched.
+        await #expect(throws: OmarchyInstallError("'\(sha)' is not an Omarchy release")) { try await service.installOfficial("x", pinned: sha) }
+        await #expect(throws: OmarchyInstallError("'../../other/repo/main' is not a commit")) { try await service.installOfficial("x", revision: "../../other/repo/main") }
+    }
+
+    @Test func aTagResolvesToItsCommit() {
+        let tag = String(repeating: "a", count: 40), commit = String(repeating: "b", count: 40)
+        #expect(OmarchyGit.tagCommit(lsRemote: "\(tag)\trefs/tags/v1.2.3\n\(commit)\trefs/tags/v1.2.3^{}\n", tag: "v1.2.3") == commit)
+        #expect(OmarchyGit.tagCommit(lsRemote: "\(commit)\trefs/tags/v1.2.3\n", tag: "v1.2.3") == commit)
+        #expect(OmarchyGit.tagCommit(lsRemote: "\(commit)\trefs/tags/v1.2.30\nnoise\n", tag: "v1.2.3") == nil)
+        #expect(OmarchyGit.tagCommit(lsRemote: "", tag: "v1.2.3") == nil)
+    }
+
+    @Test func importAllTakesOnlyPublicHosts() throws {
+        for url in ["https://github.com/a/b", "https://git.example.org/a/b"] {
+            #expect(try OmarchyGitLocation.parse(url).hasPublicHost, "\(url)")
+        }
+        for url in ["https://localhost/a/b", "https://10.0.0.5/a/b", "https://169.254.169.254/a/b", "https://[::1]/a/b",
+                    "https://intranet/a/b", "https://git.corp/a/b", "https://nas.local/a/b", "https://2130706433/a/b"] {
+            #expect((try? OmarchyGitLocation.parse(url))?.hasPublicHost != true, "\(url)")
+        }
+    }
+
+    @Test func theKeptColorsAreOndarasOwnFile() throws {
+        let toml = try OmarchyPalette.canonicalTOML("""
+        mode = "Dark"
+        background = "#ABC"
+        fg = "rgb(10, 20, 30)"
+        accent = "rgba(7aa2f7ee)"
+        hyprland_active_border = "rgba(33ccffee) rgba(00ff99ee) 45deg"
+        junk = "$(touch /tmp/x)"
+        "odd key" = "#ffffff"
+        number = 3
+        multi = \"\"\"
+        #ffffff
+        evil = "x"
+        \"\"\"
+        [table]
+        background = "#000000"
+        """)
+        #expect(toml == """
+        # Colors kept from the theme's colors.toml by Ondara.
+        mode = "dark"
+        background = "#aabbcc"
+        fg = "#0a141e"
+        accent = "#7aa2f7ee"
+        hyprland_active_border = "rgba(33ccffee) rgba(00ff99ee) 45deg"
+
+        """)
+        // The same palette either way.
+        let s = Scratch()
+        let src = s.folder("t", ["colors.toml": tokyoNight + "\njunk = \"`id`\"\n"])
+        let library = OmarchyLibrary(root: s.path + "/o")
+        let rec = try library.install(from: src, source: OmarchySource(kind: .local, location: src), name: "T")
+        let kept = try String(contentsOfFile: library.themeDirectory(rec.slug) + "/colors.toml", encoding: .utf8)
+        #expect(!kept.contains("junk") && !kept.contains("`"))
+        #expect(try OmarchyPalette.parse(kept).colors == OmarchyPalette.parse(tokyoNight).colors)
+        #expect(try OmarchyPalette.parse(kept).mode == "dark")
+    }
+
+    @Test func hugeThemeFilesAreRefused() {
+        let many = (0..<(OmarchyPalette.maxEntries + 1)).map { "k\($0) = \"#000000\"" }.joined(separator: "\n")
+        #expect(throws: OmarchyFormatError.self) { try OmarchyPalette.parse(tokyoNight + "\n" + many) }
+        let tables = String(repeating: "[[a]]\n", count: OmarchyPalette.maxEntries + 1)
+        #expect(OmarchyShellStyle.parse(tables, palette: OmarchyPalette()).warnings.count == 1)
+        #expect(throws: OmarchyFormatError.self) { try OmarchyAlacritty.colorsTOML(tables) }
+    }
+
+    @Test func filesAreReadWithoutFollowingLinks() throws {
+        let s = Scratch()
+        let dir = s.folder("t", ["real.txt": "hello", "empty": ""])
+        try FileManager.default.createSymbolicLink(atPath: dir + "/link.txt", withDestinationPath: dir + "/real.txt")
+        #expect(SafeThemeCopy.read(dir + "/real.txt", limit: 5) == Data("hello".utf8))
+        #expect(SafeThemeCopy.read(dir + "/real.txt", limit: 4) == nil)
+        #expect(SafeThemeCopy.read(dir + "/empty", limit: 4) == Data())
+        #expect(SafeThemeCopy.read(dir + "/link.txt", limit: 100) == nil)
+        #expect(SafeThemeCopy.read(dir, limit: 100) == nil)
+        #expect(SafeThemeCopy.read(dir + "/missing", limit: 100) == nil)
+    }
+
+    @Test func gitChecksObjectsAndLeavesOutLargeFiles() {
+        #expect(OmarchyGit.safety.contains("transfer.fsckObjects=true"))
+        #expect(OmarchyGit.environment["GIT_NO_LAZY_FETCH"] == "1")
     }
 }

@@ -182,18 +182,32 @@ unreadable `active-theme.json` means Ondara's theme.
 Themes from Git, catalogs, and folders are untrusted data.
 
 - Only an allowlist is copied: `colors.toml` (64 KB), `shell.toml` (256 KB),
-  `light.mode`, `btop.theme` (64 KB, colors only), `preview.*`, and the still
+  `light.mode`, `btop.theme` (64 KB, colors only), `vscode.json` (4 KB; kept,
+  but nothing reads it), `preview.*`, and the still
   images in `backgrounds/` (still PNG, JPEG, or WebP by content, 25 MiB each,
   40 files and 300 MiB per theme, 8192 pixels per edge and 40 megapixels per image).
   The installed library is limited to 2 GiB. Scripts,
-  Lua, terminal configs, `vscode.json`, and everything else stay behind and
+  Lua, terminal configs, and everything else stay behind and
   never run. The theme manager applies the folder with the same rules it has
   for themes from git, so a file Ondara kept can still only be color data.
+- `colors.toml` is not kept as the theme wrote it. Ondara writes its own: the
+  same keys, each a color, a gradient, or the mode, one per line. A value that
+  is none of those is left out. A theme file with more than 1,024 keys and
+  tables is refused.
 - Symlinks are refused (a symlinked `colors.toml` or theme folder fails the
-  import), names come from Ondara, not from the theme, and nothing is read
-  outside the theme folder.
-- Git fetches a shallow clone over HTTPS with hooks and submodules disabled.
-  Git ignores global and system configuration and skips credential prompts.
+  import), and nothing is read outside the theme folder. A theme's name comes
+  from its catalog entry, URL, or folder, never from its files, and is kept
+  to one line without quotes or control characters.
+- An official theme Omarchy no longer ships is taken only from an Omarchy
+  release tag (`v4.0.6`) that the official repository has. The community
+  catalog can name the release, not a branch or a commit.
+- A theme the community catalog flags (`security_warnings`) says so on its
+  row, asks for a second ↩ before it installs (`--yes` from the command
+  line), and is left out of Import All Community Themes. So is a theme whose
+  repository is at an IP address or a local host name.
+- Git fetches a shallow clone over HTTPS with hooks and submodules disabled,
+  checks the objects it receives, and asks the server to leave out files over
+  25 MiB. Git ignores global and system configuration and skips credential prompts.
   Ondara reads allowlisted files as raw blobs, so Git never checks out the
   repository's work tree. During the fetch, each file is capped at 1 GiB and
   Ondara checks the clone's total size and file count during and after the

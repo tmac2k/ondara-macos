@@ -23,8 +23,10 @@ public struct OmarchyGitLocation: Sendable, Equatable {
         guard url.user == nil, url.password == nil else { throw OmarchyInstallError("URLs with a user name or password are refused") }
         guard url.query == nil, url.fragment == nil else { throw OmarchyInstallError("a Git URL has no ?query or #fragment") }
 
+        // The path is percent-decoded here, so %0A and %00 show up as what they stand for.
         var parts = url.path.split(separator: "/").map(String.init)
-        guard parts.count >= 2, !parts.contains(".."), !parts.contains(where: { $0.hasPrefix("-") }) else {
+        guard parts.count >= 2, !parts.contains(".."), !parts.contains(where: { $0.hasPrefix("-") }),
+              !parts.contains(where: { $0.unicodeScalars.contains(where: OmarchyNames.isControl) }) else {
             throw OmarchyInstallError("\(text.prefix(60)) does not name a repository")
         }
         if host.lowercased() == "github.com", parts.count >= 4, parts[2] == "tree" {
@@ -46,11 +48,44 @@ public struct OmarchyGitLocation: Sendable, Equatable {
         var name = base.lowercased()
         if name.hasPrefix("omarchy-") { name.removeFirst(8) }
         if name.hasSuffix("-theme") { name.removeLast(6) }
-        return OmarchyNames.display(name.isEmpty ? base : name)
+        return OmarchyNames.clean(OmarchyNames.display(name.isEmpty ? base : name))
+    }
+
+    /// A host on the public internet by its name: not an IP address, a
+    /// single-label name, or a local domain. Import All fetches only these.
+    public var hasPublicHost: Bool {
+        guard let host = URL(string: repository)?.host?.lowercased(), host.contains("."), !host.contains(":"),
+              !host.hasSuffix("."), host.contains(where: \.isLetter) else { return false }
+        return !["local", "localhost", "internal", "lan", "home", "corp", "test", "invalid"].contains(host.split(separator: ".").last.map(String.init) ?? "")
     }
 }
 
 public enum OmarchyNames {
+    static func isControl(_ scalar: Unicode.Scalar) -> Bool {
+        scalar.value < 0x20 || (0x7F...0x9F).contains(scalar.value) || scalar.value == 0x2028 || scalar.value == 0x2029
+    }
+
+    /// Text from a catalog or a URL, safe to show on one line: no control characters.
+    public static func plain(_ text: String, max: Int) -> String {
+        var scalars = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars { scalars.append(isControl(scalar) ? " " : scalar) }
+        return String(String(scalars).trimmingCharacters(in: .whitespaces).prefix(max))
+    }
+
+    /// A theme's name: one line, and no quotes or backslashes, so it can sit
+    /// in a config file or an argument without ending either.
+    public static func clean(_ name: String) -> String {
+        plain(name.filter { $0 != "\"" && $0 != "\\" }, max: 80)
+    }
+
+    /// An Omarchy release tag, `v4.0.6`. Nothing else names a release: a
+    /// commit id can be one from any fork of the repository.
+    public static func isReleaseTag(_ ref: String) -> Bool {
+        let parts = ref.dropFirst().split(separator: ".", omittingEmptySubsequences: false)
+        return ref.hasPrefix("v") && ref.count <= 32 && parts.count == 3
+            && parts.allSatisfy { !$0.isEmpty && $0.count <= 6 && $0.allSatisfy { $0.isASCII && $0.isNumber } }
+    }
+
     /// "tokyo-night" → "Tokyo Night"; a word with a digit stays as is.
     public static func display(_ slug: String) -> String {
         slug.split(whereSeparator: { $0 == "-" || $0 == "_" || $0 == " " }).map { word in
@@ -95,7 +130,7 @@ public enum OmarchyGit {
     static let safety = [
         "-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
         "-c", "submodule.recurse=false", "-c", "core.symlinks=false", "-c", "core.fsmonitor=false",
-        "-c", "credential.helper=", "-c", "http.followRedirects=initial",
+        "-c", "credential.helper=", "-c", "http.followRedirects=initial", "-c", "transfer.fsckObjects=true",
     ]
 
     static var environment: [String: String] {
@@ -107,12 +142,15 @@ public enum OmarchyGit {
         env["GIT_CONFIG_GLOBAL"] = "/dev/null"
         env["GIT_LFS_SKIP_SMUDGE"] = "1"
         env["GIT_ALLOW_PROTOCOL"] = "https"
+        // A blob the clone left out (see `clone`) is skipped, not fetched later.
+        env["GIT_NO_LAZY_FETCH"] = "1"
         return env
     }
 
-    /// Fetches Git objects without checking out the remote work tree.
+    /// Fetches Git objects without checking out the remote work tree. Files
+    /// larger than any Ondara keeps are not downloaded, where the server can leave them out.
     public static func clone(_ location: OmarchyGitLocation, into destination: String) throws(OmarchyInstallError) -> String {
-        var args = safety + ["-c", "fetch.unpackLimit=1", "clone", "--quiet", "--depth", "1",
+        var args = safety + ["-c", "fetch.unpackLimit=1", "clone", "--quiet", "--depth", "1", "--filter=blob:limit=\(SafeThemeCopy.maxImageBytes + 1)",
                              "--no-checkout", "--no-recurse-submodules", "--no-tags", "--single-branch"]
         if let ref = location.ref { args += ["--branch", ref] }
         args += ["--", location.repository, destination]
@@ -209,6 +247,23 @@ public enum OmarchyGit {
             throw OmarchyInstallError("\(location.repository) has no \(location.ref ?? "HEAD")")
         }
         return String(sha)
+    }
+
+    /// The commit a tag of the remote points at, or nil when it has no such tag.
+    public static func tagRevision(_ location: OmarchyGitLocation, tag: String, timeout: TimeInterval = OmarchyGit.timeout) throws(OmarchyInstallError) -> String? {
+        let out = try run(safety + ["ls-remote", "--tags", "--", location.repository, "refs/tags/\(tag)", "refs/tags/\(tag)^{}"], timeout: timeout)
+        return tagCommit(lsRemote: out, tag: tag)
+    }
+
+    /// From `ls-remote` lines: the peeled commit of an annotated tag, else the tag's own object.
+    static func tagCommit(lsRemote out: String, tag: String) -> String? {
+        var found: [String: String] = [:]
+        for line in out.split(separator: "\n") {
+            let fields = line.split(separator: "\t")
+            guard fields.count == 2, fields[0].count == 40, fields[0].allSatisfy(\.isHexDigit) else { continue }
+            found[String(fields[1])] = String(fields[0]).lowercased()
+        }
+        return found["refs/tags/\(tag)^{}"] ?? found["refs/tags/\(tag)"]
     }
 
     /// Runs git and stops it, with a signal and then for good, when it runs too

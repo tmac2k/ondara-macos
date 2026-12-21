@@ -73,13 +73,44 @@ public struct OmarchyPalette: Sendable, Equatable {
     ]
 
     public static let maxBytes = 64 * 1024
+    /// Keys and tables in one theme file. Real palettes have a few dozen.
+    public static let maxEntries = 1024
 
-    public static func parse(_ text: String) throws(OmarchyFormatError) -> OmarchyPalette {
+    private static func table(_ text: String) throws(OmarchyFormatError) -> TOMLTable {
         guard text.utf8.count <= maxBytes else { throw OmarchyFormatError("colors.toml is larger than 64 KB") }
-        let table: TOMLTable
-        do { table = try TOML.parse(text) } catch {
+        do { return try TOML.parse(text, maxEntries: maxEntries) } catch {
             throw OmarchyFormatError("colors.toml is not valid TOML (line \(error.line): \(error.message))")
         }
+    }
+
+    /// The file Ondara keeps in place of a theme's colors.toml: the same keys,
+    /// each a color, a gradient, or the mode, written one per line in one
+    /// form. Anything else in the file stays behind, so whatever reads the
+    /// kept file later sees only what was checked here.
+    public static func canonicalTOML(_ text: String) throws(OmarchyFormatError) -> String {
+        let table = try table(text)
+        var lines = ["# Colors kept from the theme's colors.toml by Ondara."]
+        for key in table.keys {
+            guard !key.isEmpty, key.utf8.allSatisfy({ ($0 >= 0x30 && $0 <= 0x39) || ($0 >= 0x41 && $0 <= 0x5A) || ($0 >= 0x61 && $0 <= 0x7A) || $0 == 0x5F || $0 == 0x2D }),
+                  let value = table[key]?.string else { continue }
+            if key == "mode" {
+                let mode = value.lowercased()
+                if mode == "dark" || mode == "light" { lines.append("mode = \"\(mode)\"") }
+            } else if let color = OmarchyColor.parse(value) {
+                lines.append("\(key) = \"\(color.quantized.hexString)\"")
+            } else if let list = OmarchyColor.parseList(value), list.count > 1 {
+                // Hyprland's form, which is how themes write a gradient.
+                var tokens = list.map { "rgba(" + $0.with(alpha: 1).quantized.hexString.dropFirst() + String(format: "%02x", Int(($0.quantized.a * 255).rounded())) + ")" }
+                if let angle = value.split(whereSeparator: \.isWhitespace).last, angle.hasSuffix("deg"),
+                   let degrees = Int(angle.dropLast(3)), (0...360).contains(degrees) { tokens.append("\(degrees)deg") }
+                lines.append("\(key) = \"\(tokens.joined(separator: " "))\"")
+            }
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    public static func parse(_ text: String) throws(OmarchyFormatError) -> OmarchyPalette {
+        let table = try table(text)
         var palette = OmarchyPalette()
         var legacy: [String: RGBA] = [:]
         for key in table.keys {
@@ -128,7 +159,7 @@ public struct OmarchyShellStyle: Sendable, Equatable {
         var style = OmarchyShellStyle()
         guard text.utf8.count <= maxBytes else { style.warnings.append("shell.toml is larger than 256 KB; ignored"); return style }
         let table: TOMLTable
-        do { table = try TOML.parse(text) } catch {
+        do { table = try TOML.parse(text, maxEntries: OmarchyPalette.maxEntries) } catch {
             style.warnings.append("shell.toml is not valid TOML (line \(error.line)); ignored")
             return style
         }
@@ -171,7 +202,7 @@ public enum OmarchyAlacritty {
     public static func colorsTOML(_ text: String) throws(OmarchyFormatError) -> String {
         guard text.utf8.count <= maxBytes else { throw OmarchyFormatError("alacritty.toml is larger than 64 KB") }
         let table: TOMLTable
-        do { table = try TOML.parse(text) } catch {
+        do { table = try TOML.parse(text, maxEntries: OmarchyPalette.maxEntries) } catch {
             throw OmarchyFormatError("alacritty.toml is not valid TOML (line \(error.line): \(error.message))")
         }
         guard let colors = table["colors"]?.table else { throw OmarchyFormatError("alacritty.toml has no [colors]") }

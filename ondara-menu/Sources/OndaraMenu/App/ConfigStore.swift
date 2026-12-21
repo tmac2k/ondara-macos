@@ -144,7 +144,7 @@ final class ConfigStore {
     func setTheme(_ id: String) throws {
         let file = Paths.configFile
         var text = (try? String(contentsOfFile: file, encoding: .utf8)) ?? ""
-        let line = "theme = \"\(id)\""
+        let line = "theme = \"\(TOML.escape(id))\""
         var lines = text.components(separatedBy: "\n")
         var replaced = false
         // Only top-level keys: stop at the first table header.
@@ -171,9 +171,9 @@ final class ConfigStore {
         let path = Paths.themesDirectory + "/\(newID).toml"
         if !FileManager.default.fileExists(atPath: path) {
             let text = """
-            # A copy of \(theme.name). Uncomment and change any token; saving applies it.
-            name = "\(theme.name) Custom"
-            extends = "\(id)"
+            # A copy of \(TOML.escape(theme.name)). Uncomment and change any token; saving applies it.
+            name = "\(TOML.escape(theme.name)) Custom"
+            extends = "\(TOML.escape(id))"
 
             [colors]
             # accent = "#62c1ff"
@@ -182,7 +182,7 @@ final class ConfigStore {
             # border = ["#b26cf3", "#5ea8f5"]
 
             [font]
-            # family = "\(theme.font.family)"
+            # family = "\(TOML.escape(theme.font.family))"
             # size = \(theme.font.size)
 
             [geometry]

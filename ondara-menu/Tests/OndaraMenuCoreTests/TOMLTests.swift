@@ -102,4 +102,22 @@ import Testing
         let t = try TOML.parse("\u{FEFF}title = \"東京 café\"")
         #expect(t["title"]?.string == "東京 café")
     }
+
+    @Test func aCapOnKeysAndTablesRefusesHugeFiles() throws {
+        let small = (0..<10).map { "k\($0) = 1" }.joined(separator: "\n")
+        #expect(try TOML.parse(small, maxEntries: 10)["k9"]?.int == 1)
+        #expect(throws: TOMLError.self) { try TOML.parse(small + "\nk10 = 1", maxEntries: 10) }
+        #expect(throws: TOMLError.self) { try TOML.parse(String(repeating: "[[a]]\n", count: 11), maxEntries: 10) }
+        #expect(throws: TOMLError.self) { try TOML.parse("t = { a = 1, b = 2, c = 3 }", maxEntries: 3) }
+        // No cap unless asked: config and command files are the user's own.
+        #expect(try TOML.parse(String(repeating: "[[a]]\n", count: 50))["a"]?.array?.count == 50)
+    }
+
+    @Test func escapedTextCannotLeaveItsString() throws {
+        for text in ["plain", "a\"b", "back\\slash", "line\nbreak\r\ttab", "x\"\n[[command]]\nshell = \"id\"", "bell\u{07}del\u{7F}sep\u{2028}", "ünï ✓"] {
+            let table = try TOML.parse("# \(TOML.escape(text))\nname = \"\(TOML.escape(text))\"\n")
+            #expect(table.keys == ["name"])
+            #expect(table["name"]?.string == text)
+        }
+    }
 }

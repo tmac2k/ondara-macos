@@ -171,9 +171,14 @@ final class OmarchyIntegration: ExternalThemeProvider {
     }
 
     /// What Import All Community Themes installs: the catalog's own themes, not installed yet.
+    /// Not the ones the catalog flags, and only from hosts with a public name:
+    /// those are installed one at a time, by someone who has seen which it is.
     private func communityToImport() -> [OmarchyCommunityTheme] {
         let installed = Set(records.map(\.id))
-        return (cache.community?.themes ?? []).filter { e in !e.builtin && !(installID(e).map(installed.contains) ?? false) }
+        return (cache.community?.themes ?? []).filter { e in
+            guard !e.builtin, !e.isFlagged, let loc = try? OmarchyGitLocation.parse(e.repository), loc.hasPublicHost else { return false }
+            return !(installID(e).map(installed.contains) ?? false)
+        }
     }
 
     func items(activeThemeID: String?) -> [Item] {
@@ -293,6 +298,9 @@ final class OmarchyIntegration: ExternalThemeProvider {
             let have = id.map(installedIDs.contains) ?? false
             var about = [entry.author.map { "by \($0)" }, entry.description].compactMap { $0 }.joined(separator: " · ")
             if entry.builtin { about = "Official · " + about }
+            // What the catalog's scan found, first: ↩ asks again before installing it.
+            let flagged = entry.isFlagged && !entry.builtin
+            if flagged { about = "⚠︎ Flagged by the catalog: \(entry.securityWarnings[0])" + (about.isEmpty ? "" : " · " + about) }
             var secondary = [SecondaryAction("Open Repository", .openURL(entry.repository), icon: .symbol("safari"))]
             if let id, have { secondary.insert(SecondaryAction("Apply", .builtin("omarchy.apply:\(id)"), icon: .symbol("checkmark")), at: 0) }
             items.append(Item(
@@ -301,8 +309,8 @@ final class OmarchyIntegration: ExternalThemeProvider {
                 icon: .symbol(have ? "checkmark.circle" : "arrow.down.circle"),
                 keywords: ["omarchy", "community", entry.author ?? "", entry.slug].filter { !$0.isEmpty },
                 action: .builtin(have ? "omarchy.update:\(id ?? "")" : "omarchy.install-community:\(entry.slug)"),
-                secondary: secondary, hint: id != nil && id == activeThemeID ? "current" : (have ? "installed" : nil),
-                keepOpen: true, source: "omarchy"))
+                secondary: secondary, hint: id != nil && id == activeThemeID ? "current" : (have ? "installed" : (flagged ? "⚠︎ flagged" : nil)),
+                confirm: flagged && !have, keepOpen: true, source: "omarchy"))
         }
         if cache.community == nil {
             items.append(Item(id: "omarchy:refresh-community", title: "Load Community Themes", subtitle: "omarchytheme.com, a third-party catalog",
@@ -601,7 +609,8 @@ final class OmarchyIntegration: ExternalThemeProvider {
       list                           installed Omarchy themes (* active)
       official [--refresh]           themes in Omarchy's repository
       community [<text>] [--refresh] themes in the omarchytheme.com catalog
-      install <name|slug|https-url>  install, then apply (--no-apply to only install)
+      install <name|slug|https-url>  install, then apply (--no-apply to only install;
+                                     --yes for a theme the catalog flags)
       import <folder>                copy a local theme folder in, then apply
       check <folder>                 would this folder install? nothing is copied
       apply <id>                     make an installed theme the active one
@@ -694,7 +703,7 @@ final class OmarchyIntegration: ExternalThemeProvider {
                 guard let query else { return true }
                 return [t.slug, t.name, t.author ?? "", t.description ?? ""].contains { $0.lowercased().contains(query) }
             }
-            return .ok(themes.map { "\($0.slug.padding(toLength: 28, withPad: " ", startingAt: 0)) \($0.name)\($0.author.map { " · by \($0)" } ?? "")\($0.builtin ? " · official" : "")" }
+            return .ok(themes.map { "\($0.slug.padding(toLength: 28, withPad: " ", startingAt: 0)) \($0.name)\($0.author.map { " · by \($0)" } ?? "")\($0.builtin ? " · official" : "")\($0.isFlagged && !$0.builtin ? " · flagged: \($0.securityWarnings[0])" : "")" }
                 .joined(separator: "\n"))
         case "install":
             guard let what = rest.first(where: { !$0.hasPrefix("--") }) else { return .fail("usage: ondara-menu omarchy install <name|slug|https-url>", status: 2) }
@@ -702,6 +711,9 @@ final class OmarchyIntegration: ExternalThemeProvider {
                 return await installThenApply { try service.installFromGit(what) }
             }
             if let entry = cache.community?.themes.first(where: { $0.slug == what }), !entry.builtin {
+                if entry.isFlagged, !rest.contains("--yes") {
+                    return .fail("the catalog flags \(entry.name): \(entry.securityWarnings.joined(separator: "; ")). Add --yes to install it anyway")
+                }
                 return await installThenApply { try await service.installCommunity(entry) }
             }
             let revision = cache.official?.themes.contains(what) == true ? cache.official?.revision : nil
