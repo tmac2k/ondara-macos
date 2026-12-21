@@ -177,8 +177,11 @@ btop_get() {
 
 btop_set() {
     if ((DRY_RUN)); then echo "    would set $1 = $2 in $BTOP_CONF"; return 0; fi
+    local value
+    # The value goes into a sed replacement, where \, & and | mean something.
+    value="$(printf '%s' "$2" | sed 's/[\\&|]/\\&/g')"
     if grep -q "^$1 *=" "$BTOP_CONF"; then
-        sed -i '' "s|^$1 *=.*|$1 = $2|" "$BTOP_CONF"
+        sed -i '' "s|^$1 *=.*|$1 = $value|" "$BTOP_CONF"
     else
         printf '%s = %s\n' "$1" "$2" >>"$BTOP_CONF"
     fi

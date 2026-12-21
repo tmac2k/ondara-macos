@@ -716,6 +716,98 @@ check "  and forgets the URL" [ ! -e "$cfg/custom-themes-repo" -a ! -e "$cfg/col
 check "  and the menu row" lacks "$cfg/menu/commands/themes.toml" "Sync Custom Themes"
 rm -rf "$cfg/themes/mine" "$cfg/backgrounds/haze"
 
+echo "theme-sync-custom: size limits, and sources that cannot be read"
+# Served over file:// with filters allowed, as GitHub does, so blobs really
+# are fetched one at a time.
+col2="$WORK/collection2" col2_url="file://$WORK/collection2.git"
+broken="$ghfix/someone/omarchy-broken-theme"
+mkdir -p "$col2/themes/roomy/backgrounds" "$col2/themes/refresh" "$col2/themes/haze-more/backgrounds"
+cat >"$col2/ondara-themes.json" <<'EOF'
+{
+  "version": 1,
+  "themes": [
+    { "path": "themes/roomy" },
+    { "path": "themes/refresh" },
+    { "path": "themes/haze-more", "extends": "haze" }
+  ],
+  "omarchy": [
+    { "url": "https://github.com/someone/omarchy-broken-theme" },
+    { "url": "https://github.com/someone/omarchy-ocean-theme" }
+  ]
+}
+EOF
+printf 'background = "#203040"\nforeground = "#f0f0f0"\n' | tee "$col2/themes/refresh/colors.toml" >"$col2/themes/roomy/colors.toml"
+cp "$THEMES/ember/backgrounds/0-glow.png" "$col2/themes/roomy/backgrounds/0-small.png"
+# A real PNG, then padding past the 32 MB an image may be.
+{ cat "$THEMES/ember/backgrounds/0-glow.png"; head -c $((33 * 1024 * 1024)) /dev/urandom; } >"$col2/themes/roomy/backgrounds/1-huge.png"
+cp "$THEMES/ember/backgrounds/0-glow.png" "$col2/themes/haze-more/backgrounds/more-one.png"
+gitq init "$col2" && gitq init --bare "$WORK/collection2.git" && gitq -C "$WORK/collection2.git" config uploadpack.allowFilter true \
+    && gitq -C "$col2" remote add origin "$WORK/collection2.git" && gitq -C "$col2" add -A && gitq -C "$col2" commit -m first \
+    && gitq -C "$col2" push --quiet origin HEAD:main
+# A repository whose colors.toml names a blob it does not have.
+gitq init "$broken"
+absent="$(printf 'never stored' | "$real_git" hash-object --stdin)"
+broken_tree="$(printf '100644 blob %s\tcolors.toml\n' "$absent" | "$real_git" -C "$broken" mktree --missing)"
+gitq -C "$broken" update-ref HEAD "$("$real_git" -C "$broken" -c user.name=Test -c user.email=test@example.com commit-tree -m broken "$broken_tree")"
+gitq -C "$broken" config uploadpack.allowFilter true
+gitq -C "$ocean" config uploadpack.allowFilter true
+sync_custom "$col2_url" >"$WORK/out" 2>"$WORK/err"
+check "a collection with a broken source still syncs" same "$?" 0
+check "  the themes after it are installed" has "$cfg/themes/ocean/colors.toml" 'background = "#0a0b0c"'
+check "  and the broken one is skipped" bash -c "grep -q 'omarchy-broken-theme has no colors.toml; skipped' '$WORK/err' && [ ! -e '$cfg/themes/broken' ]"
+check "an image over 32 MB is left out, the others kept" same "$(ls "$cfg/themes/roomy/backgrounds")" 0-small.png
+check "  and said so" has "$WORK/err" "themes/roomy: skipped 1 background(s)"
+check "a theme named like a menu row of Ondara's is refused" bash -c "grep -q 'refresh cannot be a theme name' '$WORK/err' && [ ! -e '$cfg/themes/refresh' ]"
+check "an Omarchy theme that follows a branch is said to be unpinned" has "$WORK/out" "not pinned to a commit"
+ocean_was="$("$real_git" -C "$ocean" rev-parse HEAD)"
+check "  and the commit it was at is recorded" bash -c "grep -qx 'source	ocean	https://github.com/someone/omarchy-ocean-theme	$ocean_was' '$cfg'/collections/*.list"
+# Ocean moves on to a commit whose colors.toml cannot be fetched.
+ocean_tree="$({ "$real_git" -C "$ocean" ls-tree HEAD; printf '100644 blob %s\tcolors.toml\n' "$absent"; } | "$real_git" -C "$ocean" mktree --missing)"
+gitq -C "$ocean" update-ref HEAD "$("$real_git" -C "$ocean" -c user.name=Test -c user.email=test@example.com commit-tree -p HEAD -m broken "$ocean_tree")"
+rm -f "$col2/themes/haze-more/backgrounds/more-one.png"
+cp "$THEMES/ember/backgrounds/1-horizon.png" "$col2/themes/haze-more/backgrounds/more-two.png"
+gitq -C "$col2" add -A && gitq -C "$col2" commit -m second && gitq -C "$col2" push --quiet origin HEAD:main
+sync_custom >"$WORK/out" 2>"$WORK/err"
+check "a theme that can no longer be fetched whole keeps its copy" bash -c "grep -q 'kept the copy you have' '$WORK/err' && grep -q '#0a0b0c' '$cfg/themes/ocean/colors.toml'"
+check "  and its move is reported" has "$WORK/out" "changed since the last sync (${ocean_was:0:10} to "
+check "  with the commit of the copy still recorded" bash -c "grep -q '	$ocean_was\$' '$cfg'/collections/*.list"
+check "the rest of the collection still syncs" same "$(ls "$cfg/backgrounds/haze")" more-two.png
+"$real_git" -C "$ocean" update-ref HEAD "$ocean_was"
+# A record that names a path is never followed out of the themes folder.
+mkdir -p "$HOME/.config/precious"
+for list in "$cfg"/collections/*.list; do printf 'theme\t../../precious\nbackground\t../..\tprecious\tx\n' >>"$list"; done
+sync_custom --remove >"$WORK/out" 2>"$WORK/err"
+check "a record naming a path outside themes/ removes nothing there" [ -d "$HOME/.config/precious" ]
+check "  while the collection's own themes go" [ ! -e "$cfg/themes/ocean" -a ! -e "$cfg/themes/roomy" -a ! -e "$cfg/backgrounds/haze" ]
+rmdir "$HOME/.config/precious"
+python3 -c 'import json; print(json.dumps({"version": 1, "themes": [{"path": "themes/t%d" % i} for i in range(201)]}))' >"$WORK/many.json"
+check "a manifest listing more than 200 themes is refused" bash -c "! osascript -l JavaScript '$ROOT/lib/collection.js' manifest '$WORK/many.json' >/dev/null 2>'$WORK/err' && grep -q 'more than 200' '$WORK/err'"
+
+echo "Names and state files are data, never patterns or arithmetic"
+check "a * in a name is not matched against files" same "$(cd "$ROOT" && bash -c "source '$ROOT/lib/common.sh'; display_name 'low-*-tide'")" "Low * Tide"
+linky="$cfg/themes/linky"
+mkdir -p "$linky" "$cfg/themes/tabby/backgrounds"
+printf 'background = "#101010"\nforeground = "#f0f0f0"\n' | tee "$cfg/themes/tabby/colors.toml" >"$linky/colors.toml"
+ln -s "$THEMES/ember/backgrounds" "$linky/backgrounds"
+cp "$THEMES/ember/backgrounds/0-glow.png" "$cfg/themes/tabby/backgrounds/a	b.png"
+cp "$THEMES/ember/backgrounds/0-glow.png" "$cfg/themes/tabby/backgrounds/c.png"
+check "a backgrounds folder that is a symlink gives no wallpapers" same "$("$BIN/theme-bg-list" linky)" ""
+check "an image with a tab in its name is left out" same "$("$BIN/theme-bg-list" tabby | cut -f1)" "$cfg/themes/tabby/backgrounds/c.png"
+rm -rf "$linky" "$cfg/themes/tabby"
+printf 'x[$(touch %s/arith-pwned)] 1\n' "$WORK" >"$HOME/.local/state/ondara/request"
+printf 'x[$(touch %s/arith-pwned)]\n' "$WORK" >"$HOME/.local/state/ondara/applied"
+"$BIN/theme-set" ember >/dev/null 2>&1
+check "theme-set still applies with a state file that is not a number" same "$(cat "$CUR/theme.name")" ember
+check "  and runs nothing written there" [ ! -e "$WORK/arith-pwned" ]
+check "  and numbers its request again" same "$(cut -d' ' -f1 "$HOME/.local/state/ondara/request")" 1
+( source "$ROOT/lib/common.sh"; slow() { sleep 31.7373; }; with_timeout 1 slow ) 2>/dev/null
+sleep 0.2
+check "a command out of time is stopped, not only the shell around it" same "$(pgrep -f '^sleep 31[.]7373$')" ""
+mkdir -p "$WORK/xdg/btop"
+printf 'color_theme = "current"\n' >"$WORK/xdg/btop/btop.conf"
+( export XDG_CONFIG_HOME="$WORK/xdg"; source "$ROOT/lib/common.sh"; source "$ROOT/setup.sh"; DRY_RUN=0; btop_set color_theme '"a|b&c\d"' )
+check "a btop theme name with |, & or \\ is put back as written" same "$(cat "$WORK/xdg/btop/btop.conf")" 'color_theme = "a|b&c\d"'
+
 echo "The wallpaper from before install comes back on every Space"
 store="$WORK/Index.plist"
 python3 - "$store" <<'EOF'
@@ -923,6 +1015,9 @@ check "  a theme that is gone becomes neon" same "$(cat "$HOME/.config/ondara/cu
 check "  or the external theme you had" same "$(cat "$HOME/.config/ondara/current/theme.name")" omarchy-tokyo-test
 check "  still external" same "$(cut -f1 "$HOME/.config/ondara/current/theme.external")" omarchy-tokyo-test
 "$HOME/.local/bin/theme-set" ember >/dev/null
+mkdir -p "$WORK/shared-state/wallpapers"
+ONDARA_THEME_STATE_DIR="$WORK/shared-state" "$ROOT/uninstall.sh" --dry-run >"$WORK/dry" 2>&1
+check "a state folder of another name loses only Ondara's files" bash -c "grep -q -- '-- $WORK/shared-state/wallpapers\$' '$WORK/dry' && ! grep -q -- '-- $WORK/shared-state\$' '$WORK/dry'"
 "$ROOT/uninstall.sh" --dry-run >/dev/null
 check "uninstall --dry-run changes nothing" [ -L "$HOME/.local/bin/theme-set" ]
 "$ROOT/uninstall.sh" >"$WORK/uninstall.log" 2>&1

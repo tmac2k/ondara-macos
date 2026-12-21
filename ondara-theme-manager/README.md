@@ -461,8 +461,14 @@ collection you had.
 Nothing is checked out: the files are read from git's objects (only regular
 files directly in the folders named, under 64 KB for text and 32 MB for an
 image, at most 100 images a theme), images must be PNG, JPEG or WebP by
-their contents, and nothing in a collection runs. `collections/<id>.list`
-records each theme folder and wallpaper a sync added; the next sync removes
+their contents, and nothing in a collection runs. A file over its limit is
+not downloaded whole, a collection lists at most 200 themes, and one sync
+fetches at most 4 GB. A theme that cannot be fetched is skipped, keeping the
+copy an earlier sync installed. An Omarchy theme whose `ref` is not a commit
+follows its branch: each sync says so, and says when it has moved; give the
+commit as `ref` to keep it as you reviewed it. `collections/<id>.list`
+records each theme folder and wallpaper a sync added, and the commit each
+Omarchy theme was at; the next sync removes
 those the collection no longer lists, and `--remove` all of them, but a
 wallpaper you have since changed stays. When the current theme goes, Ondara
 switches to neon, as `theme-remove` does.

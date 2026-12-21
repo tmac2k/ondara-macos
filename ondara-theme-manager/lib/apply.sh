@@ -139,6 +139,8 @@ render_templates() {
         for section in "$dir/${out%.toml}".*.toml; do
             [[ -f "$section" ]] || continue
             section="${section##*/}"; section="${section#"${out%.toml}".}"; section="${section%.toml}"
+            # awk -v reads a backslash as an escape.
+            [[ "$section" != *\\* ]] || continue
             awk -v section="$section" -f "$LIB/section.awk" "$dir/${out%.toml}.$section.toml" "$dir/$out" >"$dir/$out.tmp"
             mv -f "$dir/$out.tmp" "$dir/$out"
         done
@@ -331,6 +333,7 @@ write_menu_previews() {
             for section in "$dir"/ondara-menu.*.toml; do
                 [[ -f "$section" ]] || continue
                 section="${section##*/}"; section="${section#ondara-menu.}"; section="${section%.toml}"
+                [[ "$section" != *\\* ]] || continue
                 awk -v section="$section" -f "$LIB/section.awk" "$dir/ondara-menu.$section.toml" "$dir/ondara-menu.toml" >"$dir/ondara-menu.toml.tmp" \
                     && mv -f "$dir/ondara-menu.toml.tmp" "$dir/ondara-menu.toml"
             done
@@ -362,7 +365,7 @@ warm_previews() {
         done
         if [[ -z "$image" ]]; then
             start="$(theme_wallpaper "$name")"
-            [[ -z "$start" ]] || image="$(theme_backgrounds "$name" | awk -v s="$start" '{ n = $0; sub(/.*\//, "", n) } n == s { print; exit }')"
+            [[ -z "$start" ]] || image="$(theme_backgrounds "$name" | START="$start" awk '{ n = $0; sub(/.*\//, "", n) } n == ENVIRON["START"] { print; exit }')"
             [[ -n "$image" ]] || image="$(theme_backgrounds "$name" | head -n 1)"
         fi
         [[ -n "$image" ]] || continue

@@ -69,18 +69,25 @@ trap lock_release_all EXIT
 # Take a numbered ticket before waiting. state/request holds the newest
 # "<ticket> <pid>", state/applied the last ticket applied.
 lock_acquire "$STATE/request.lock"
+# What these files hold is used in arithmetic, which would run a command
+# written there: anything that is not a number counts as 0.
+number() { if [[ "${1:-}" =~ ^[0-9]{1,15}$ ]]; then printf '%s' "$((10#$1))"; else printf 0; fi; }
 last=0
-[[ ! -s "$STATE/request" ]] || read -r last _ <"$STATE/request"
-ticket=$(( ${last:-0} + 1 ))
+[[ ! -s "$STATE/request" ]] || read -r last _ <"$STATE/request" || true
+last="$(number "$last")"
+ticket=$((last + 1))
 printf '%s %s\n' "$ticket" "$$" >"$STATE/request"
 lock_release "$STATE/request.lock"
 
 lock_acquire
-read -r latest latest_pid <"$STATE/request"
+latest=0 latest_pid=0
+read -r latest latest_pid _ <"$STATE/request" || true
+latest="$(number "$latest")"; latest_pid="$(number "$latest_pid")"
 applied=0
-[[ ! -s "$STATE/applied" ]] || read -r applied <"$STATE/applied"
+[[ ! -s "$STATE/applied" ]] || read -r applied _ <"$STATE/applied" || true
+applied="$(number "$applied")"
 # A newer choice that is still waiting, or already applied, wins: step aside.
-if ((latest > ticket)) && { kill -0 "${latest_pid:-0}" 2>/dev/null || ((applied >= latest)); }; then
+if ((latest > ticket)) && { { ((latest_pid > 0)) && kill -0 "$latest_pid" 2>/dev/null; } || ((applied >= latest)); }; then
     exit 0
 fi
 

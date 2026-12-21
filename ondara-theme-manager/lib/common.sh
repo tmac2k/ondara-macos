@@ -93,8 +93,10 @@ app_enabled() { [[ " $(enabled_apps) " == *" $1 "* ]]; }
 
 # "shibuya-day" -> "Shibuya Day". A word with a digit in it (such as x11) is kept as is.
 display_name() {
-    local word out=""
-    for word in ${1//-/ }; do
+    local word out="" words=()
+    # Split into an array, so a * in a file name is never matched against files.
+    IFS=$' \t\n' read -r -d '' -a words <<<"${1//-/ }" || true
+    for word in ${words[@]+"${words[@]}"}; do
         case "$word" in
             *[0-9]*) ;;
             *) word="$(printf '%s' "${word:0:1}" | tr '[:lower:]' '[:upper:]')${word:1}" ;;
@@ -178,15 +180,15 @@ is_image() {
 }
 
 # Images directly in each folder given, one path per line, sorted by file name
-# so numeric prefixes (0-road.jpg, 1-sea.jpg) set the order. Symlinks and names
-# with a newline are left out.
+# so numeric prefixes (0-road.jpg, 1-sea.jpg) set the order. Symlinks (a
+# folder that is one too) and names with a control character are left out.
 images_in() {
     local dir file
     for dir in "$@"; do
-        [[ -d "$dir" ]] || continue
+        [[ -d "$dir" && ! -L "${dir%/}" ]] || continue
         for file in "$dir"/*; do
             [[ -f "$file" && ! -L "$file" ]] || continue
-            [[ "$file" != *$'\n'* ]] || continue
+            [[ "$file" != *[[:cntrl:]]* ]] || continue
             is_image "$file" && printf '%s\t%s\n' "${file##*/}" "$file"
         done
     done | LC_ALL=C sort -t $'\t' -k1,1 -k2,2 | cut -f2
@@ -272,6 +274,15 @@ resolve_palette() { awk -f "$LIB/palette.awk" "$1"; }
 # Writes colors.toml into a theme folder from its alacritty.toml.
 import_alacritty() { awk -f "$LIB/alacritty.awk" "$1/alacritty.toml" >"$1/colors.toml"; }
 
+# Stops a process and everything it started: a shell function run in the
+# background is a subshell, and the command it waits for (git) must stop too.
+kill_tree() {
+    local child children
+    children="$(pgrep -P "$1" 2>/dev/null || true)"
+    kill -TERM "$1" 2>/dev/null || true
+    for child in $children; do kill_tree "$child"; done
+}
+
 # Runs a command with a time limit, so one stuck app never holds up the rest.
 with_timeout() {
     local seconds="$1" pid watcher status
@@ -279,9 +290,10 @@ with_timeout() {
     "$@" &
     pid=$!
     # Detached from our output, so a caller reading it is not kept waiting.
-    ( sleep "$seconds"; kill -TERM "$pid" 2>/dev/null ) </dev/null >/dev/null 2>&1 &
+    # Once it starts stopping the command it finishes, whatever we send it.
+    ( sleep "$seconds"; trap '' TERM; kill_tree "$pid" ) </dev/null >/dev/null 2>&1 &
     watcher=$!
     wait "$pid"; status=$?
-    kill "$watcher" 2>/dev/null; wait "$watcher" 2>/dev/null
+    kill_tree "$watcher"; wait "$watcher" 2>/dev/null
     return "$status"
 }

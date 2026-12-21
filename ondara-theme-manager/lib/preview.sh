@@ -27,7 +27,7 @@ swatches() {
             for (i = 0; i < 8; i++) printf "%s", block(P["color" i]); printf "\n"
             for (i = 8; i < 16; i++) printf "%s", block(P["color" i]); printf "\n\n"
             printf "%s accent  %s background  %s foreground\n", block(P["accent"]), block(P["background"]), block(P["foreground"])
-        }' "$1"
+        }'
 }
 
 case "${1:-}" in
@@ -36,9 +36,7 @@ case "${1:-}" in
         printf '%s\n\n' "$(display_name "$name")"
         for dir in "$USER_THEMES/$name" "$BUILTIN_THEMES/$name"; do
             [[ -f "$dir/colors.toml" ]] || continue
-            resolve_palette "$dir/colors.toml" 2>/dev/null >"${TMPDIR:-/tmp}/ondara-preview.$$"
-            swatches "${TMPDIR:-/tmp}/ondara-preview.$$"
-            rm -f "${TMPDIR:-/tmp}/ondara-preview.$$"
+            resolve_palette "$dir/colors.toml" 2>/dev/null | swatches
             break
         done
         # With Starship on, the prompt this theme would give (drawn, not run).

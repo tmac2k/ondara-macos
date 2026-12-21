@@ -22,19 +22,24 @@ function readText(path) {
 }
 
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;
+// The most themes one collection may list: each Omarchy entry is a clone.
+const MAX_ENTRIES = 200;
+// ondara-theme-<name> is a theme's row in Ondara Menu; these are rows of its own.
+const RESERVED = ['refresh', 'bg-next', 'bg-refresh', 'sync-custom'];
+function usable(name) { return SLUG.test(name) && name.length <= 64 && RESERVED.indexOf(name) < 0; }
 
 // "Harbor Night" -> "harbor-night", as theme-set's normalize_name, or '' when
 // the result could not be a folder name.
 function folderName(text) {
     const name = String(text).replace(/<[^>]*>/g, '').trim().toLowerCase().replace(/\s+/g, '-');
-    return SLUG.test(name) && name.length <= 64 ? name : '';
+    return usable(name) ? name : '';
 }
 
 // "omarchy-osaka-jade-theme" -> "osaka-jade".
 function repoFolder(repo) {
     let name = repo.toLowerCase().replace(/\.git$/, '').replace(/^omarchy-/, '').replace(/-theme$/, '');
     name = name.replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
-    return SLUG.test(name) ? name : '';
+    return usable(name) ? name : '';
 }
 
 function label(entry, index, kind) {
@@ -53,6 +58,7 @@ function manifest(path) {
     const omarchy = data.omarchy === undefined ? [] : data.omarchy;
     if (!Array.isArray(themes)) throw new Error('themes must be a list');
     if (!Array.isArray(omarchy)) throw new Error('omarchy must be a list');
+    if (themes.length + omarchy.length > MAX_ENTRIES) throw new Error('ondara-themes.json lists more than ' + MAX_ENTRIES + ' themes');
 
     themes.forEach((entry, i) => {
         if (!entry || typeof entry !== 'object') return warn('themes #' + (i + 1) + ' is not an object; skipped');
@@ -69,6 +75,7 @@ function manifest(path) {
             folder = typeof entry.name === 'string' ? folderName(entry.name) : '';
             if (!folder) { warn(what + ': name cannot be a theme name, so the folder name is used'); folder = match[1]; }
         }
+        if (!usable(folder)) return warn(what + ': ' + folder + ' cannot be a theme name; give it another name; skipped');
         out.push(['theme', entry.path, folder].join('\t'));
     });
 

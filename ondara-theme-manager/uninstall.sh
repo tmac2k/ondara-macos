@@ -130,10 +130,20 @@ fi
 
 # Generated files: the current theme, the launcher's list, caches and locks.
 for path in "$CURRENT" "$MENU_COMMANDS" "$MENU_PREVIEWS" "$SETTINGS" "$STARSHIP_DIR" "$STATE" "$CACHE" "$SHARE"; do
-    if [[ -e "$path" || -L "$path" ]]; then
-        echo "  -  $(short_path "$path")"
-        run rm -rf -- "$path"
+    [[ -e "$path" || -L "$path" ]] || continue
+    # A state or cache folder named in the environment may hold more than
+    # Ondara's files: unless it is called ondara, only what Ondara keeps there goes.
+    if [[ "$path" == "$STATE" || "$path" == "$CACHE" ]] && [[ "${path%/}" != */ondara ]]; then
+        echo "  -  $(short_path "$path") (Ondara's files in it)"
+        for file in theme.lock request request.lock applied custom-themes.lock wallpaper-refresh.lock vscode.txt vscode.log \
+            wallpapers downloaded-backgrounds theme-selector; do
+            [[ ! -e "$path/$file" && ! -L "$path/$file" ]] || run rm -rf -- "${path%/}/$file"
+        done
+        run rmdir "$path" 2>/dev/null || true
+        continue
     fi
+    echo "  -  $(short_path "$path")"
+    run rm -rf -- "$path"
 done
 if [[ -f "$HOOKS_DIR/notify.sample" ]] && cmp -s "$HERE/hooks/notify.sample" "$HOOKS_DIR/notify.sample"; then
     run rm -f -- "$HOOKS_DIR/notify.sample"

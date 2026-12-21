@@ -84,26 +84,36 @@ cat "$record" ${old_record:+"$old_record"} 2>/dev/null | grep -v '^#' >"$previou
 added="$work/record"
 printf '# Written by theme-sync-custom: what this collection added.\n# url %s\n' "$url" >"$added"
 owns_theme() { grep -Fxq -- "theme	$1" "$previous"; }
-owned_sha() { awk -F'\t' -v t="$2" -v f="$3" '$1 == "background" && $2 == t && $3 == f { print $4; exit }' "$1"; }
+owned_sha() { T="$2" F="$3" awk -F'\t' '$1 == "background" && $2 == ENVIRON["T"] && $3 == ENVIRON["F"] { print $4; exit }' "$1"; }
+# The commit an Omarchy theme was at: "source<TAB><folder><TAB><url><TAB><commit>".
+source_commit() { F="$2" U="$3" awk -F'\t' '$1 == "source" && $2 == ENVIRON["F"] && $3 == ENVIRON["U"] { print $4; exit }' "$1"; }
+# A theme's folder name, here and in a record read back: never a path.
+SLUG='^[a-z0-9][a-z0-9-]*$'
 sha_of() { shasum <"$1" | cut -d ' ' -f 1; }
 
 warnings=0
 note() { warn "theme-sync-custom: $*"; warnings=$((warnings + 1)); }
 
 # --- reading a repository without checking it out ------------------------------
-# Blobs are read with ls-tree and cat-file, so symlinks, file modes, attributes,
-# filters and paths that leave the folder never matter: only regular files
-# directly in the folders named are taken.
+# Trees are read with ls-tree and blobs with cat-file, so symlinks, file modes,
+# attributes, filters and paths that leave the folder never matter: only regular
+# files directly in the folders named are taken.
 
 MAX_TEXT=65536
+MAX_MANIFEST=1048576
 MAX_IMAGE=$((32 * 1024 * 1024))
 MAX_IMAGES=100
+# Everything one sync may fetch; a clone alone may be no larger either.
+MAX_TOTAL=$((4 * 1024 * 1024 * 1024))
+total_bytes=0 total_said=0
 
 # Your collection: your git config (ssh, credential helpers, insteadOf), no
-# hooks, submodules or prompts.
+# hooks, submodules or prompts, and no objects git finds malformed. With
+# NO_FETCH=1 it reads only what is already here.
 git_collection() {
-    GIT_TERMINAL_PROMPT=0 GIT_LFS_SKIP_SMUDGE=1 git -c core.hooksPath=/dev/null -c core.fsmonitor=false \
-        -c submodule.recurse=false -c core.symlinks=false -c protocol.ext.allow=never "$@" </dev/null
+    GIT_TERMINAL_PROMPT=0 GIT_LFS_SKIP_SMUDGE=1 GIT_NO_LAZY_FETCH="${NO_FETCH:-0}" git -c core.hooksPath=/dev/null \
+        -c core.fsmonitor=false -c submodule.recurse=false -c core.symlinks=false -c protocol.ext.allow=never \
+        -c fetch.fsckObjects=true -c transfer.fsckObjects=true "$@" </dev/null
 }
 
 # Someone else's public Omarchy theme: HTTPS only, and none of your git config
@@ -112,65 +122,102 @@ git_public() {
     (
         for var in $(compgen -e | grep '^GIT_' || true); do unset "$var"; done
         export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=/usr/bin/false GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
-            GIT_LFS_SKIP_SMUDGE=1 GIT_ALLOW_PROTOCOL=https
+            GIT_LFS_SKIP_SMUDGE=1 GIT_ALLOW_PROTOCOL=https GIT_NO_LAZY_FETCH="${NO_FETCH:-0}"
         git -c core.hooksPath=/dev/null -c protocol.allow=never -c protocol.https.allow=always \
             -c submodule.recurse=false -c core.symlinks=false -c core.fsmonitor=false \
-            -c credential.helper= -c http.followRedirects=initial "$@" </dev/null
+            -c credential.helper= -c http.followRedirects=initial \
+            -c fetch.fsckObjects=true -c transfer.fsckObjects=true "$@" </dev/null
     )
 }
 
+# capped <bytes> <seconds> <command...>: runs it with a time limit, and with
+# no file it writes allowed past <bytes>: git stops rather than download more.
+capped() {
+    local blocks=$(($1 / 512 + 1)) seconds="$2"
+    shift 2
+    ( ulimit -f "$blocks" 2>/dev/null; with_timeout "$seconds" "$@" )
+}
+
 # clone <git function> <url> <ref or -> <dest>: prints the tree-ish to read.
-# Nothing is checked out, and only the blobs read are fetched (a repository
-# of a hundred themes costs one theme's files).
+# Nothing is checked out and no blob is fetched: only commits and trees, so
+# what a theme's files cost is decided one blob at a time (fetch_blob).
 clone() {
     local gitfn="$1" from="$2" ref="$3" dest="$4" args=(clone --quiet --depth 1 --filter=blob:none --no-checkout --no-tags --single-branch)
     if [[ "$ref" =~ ^[0-9a-f]{40}$ ]]; then
-        with_timeout 300 "$gitfn" "${args[@]}" -- "$from" "$dest" >/dev/null 2>"$dest.err" \
-            && with_timeout 300 "$gitfn" -C "$dest" fetch --quiet --depth 1 --filter=blob:none origin "$ref" >/dev/null 2>>"$dest.err" \
+        capped "$MAX_TOTAL" 300 "$gitfn" "${args[@]}" -- "$from" "$dest" >/dev/null 2>"$dest.err" \
+            && capped "$MAX_TOTAL" 300 "$gitfn" -C "$dest" fetch --quiet --depth 1 --filter=blob:none origin "$ref" >/dev/null 2>>"$dest.err" \
             && printf 'FETCH_HEAD'
     else
         [[ "$ref" == - ]] || args+=(--branch "$ref")
-        with_timeout 300 "$gitfn" "${args[@]}" -- "$from" "$dest" >/dev/null 2>"$dest.err" && printf 'HEAD'
+        capped "$MAX_TOTAL" 300 "$gitfn" "${args[@]}" -- "$from" "$dest" >/dev/null 2>"$dest.err" && printf 'HEAD'
     fi
 }
 
-# entries <git function> <repo> <tree-ish>: "<mode> <size> <object> <name>"
-# per regular file or folder; a name with a tab or newline is left out.
+# entries <git function> <repo> <tree-ish>: "<mode> <object> <name>" per
+# regular file or folder, from the trees the clone brought: nothing is
+# fetched, sizes included. A name with a control character or a backslash is
+# left out.
 entries() {
-    local line meta name mode type object size
-    "$1" -C "$2" ls-tree -z -l "$3" 2>/dev/null | while IFS= read -r -d '' line; do
+    local line meta name mode type object
+    NO_FETCH=1 "$1" -C "$2" ls-tree -z "$3" 2>/dev/null | while IFS= read -r -d '' line; do
         meta="${line%%$'\t'*}"; name="${line#*$'\t'}"
-        [[ "$name" != *[[:cntrl:]]* && "$name" != */* ]] || continue
-        read -r mode type object size <<<"$meta"
-        case "$mode" in 100644|100755|040000) printf '%s %s %s %s\n' "$mode" "$size" "$object" "$name" ;; esac
+        [[ "$name" != *[[:cntrl:]]* && "$name" != */* && "$name" != *\\* ]] || continue
+        read -r mode type object <<<"$meta"
+        [[ "$object" =~ ^[0-9a-f]{40,64}$ ]] || continue
+        case "$mode" in 100644|100755|040000) printf '%s %s %s\n' "$mode" "$object" "$name" ;; esac
     done
+}
+
+# fetch_blob <git function> <repo> <object> <most bytes> <file>: writes one
+# blob to <file>. git may write no more than that (and a pack's overhead)
+# while it fetches the blob, so one that is too large is never downloaded
+# whole. Returns 1 for a blob that is too large, 2 for one that was not fetched.
+fetch_blob() {
+    local gitfn="$1" repo="$2" object="$3" cap="$4" out="$5" size status=0
+    if ((total_bytes >= MAX_TOTAL)); then
+        ((total_said)) || note "more than $((MAX_TOTAL / 1024 / 1024 / 1024)) GB to fetch; the rest is skipped"
+        total_said=1
+        return 2
+    fi
+    size="$(capped $((cap + 65536)) 120 "$gitfn" -C "$repo" cat-file -s "$object" 2>"$repo.blob-err")" || status=$?
+    rm -f -- "$repo"/.git/objects/pack/tmp_pack_* 2>/dev/null || true
+    if ((status)) || ! [[ "$size" =~ ^[0-9]{1,15}$ ]]; then
+        total_bytes=$((total_bytes + cap))
+        # Signal 25: the file size limit stopped git.
+        if grep -q 'signal 25' "$repo.blob-err" 2>/dev/null; then return 1; fi
+        return 2
+    fi
+    total_bytes=$((total_bytes + size))
+    ((size <= cap)) || return 1
+    NO_FETCH=1 "$gitfn" -C "$repo" cat-file blob "$object" >"$out" 2>/dev/null || { rm -f -- "$out"; return 2; }
 }
 
 # export_theme <git function> <repo> <tree-ish>:<folder> <dest> <label>: copies the
 # folder's allowed files into <dest>: colors.toml, alacritty.toml and
-# light.mode under 64 KB, and up to 100 images from backgrounds/.
+# light.mode under 64 KB, and up to 100 images from backgrounds/. Returns 1
+# when a file could not be fetched, so the caller keeps what an earlier sync got.
 export_theme() {
-    local gitfn="$1" repo="$2" tree="$3" dest="$4" mode size object name count=0 skipped=0 lower sub="$3/backgrounds" label="$5"
+    local gitfn="$1" repo="$2" tree="$3" dest="$4" mode object name count=0 skipped=0 failed=0 has_backgrounds=0 status lower sub="$3/backgrounds" label="$5"
     [[ "$tree" != *: ]] || sub="${tree}backgrounds"
     mkdir -p "$dest"
-    while read -r mode size object name; do
+    while read -r mode object name; do
         case "$name" in
             colors.toml|alacritty.toml|light.mode)
-                [[ "$mode" != 040000 && "$size" =~ ^[0-9]+$ ]] && ((size <= MAX_TEXT)) || continue
-                "$gitfn" -C "$repo" cat-file blob "$object" >"$dest/$name" ;;
+                [[ "$mode" != 040000 ]] || continue
+                status=0; fetch_blob "$gitfn" "$repo" "$object" "$MAX_TEXT" "$dest/$name" || status=$?
+                [[ "$status" != 2 ]] || failed=1 ;;
+            backgrounds) [[ "$mode" != 040000 ]] || has_backgrounds=1 ;;
         esac
     done < <(entries "$gitfn" "$repo" "$tree")
-    entries "$gitfn" "$repo" "$tree" >"$dest.entries"
-    awk '$1 == "040000" && $4 == "backgrounds" && NF == 4 { found = 1 } END { exit !found }' "$dest.entries" || return 0
+    ((has_backgrounds)) || return "$failed"
     mkdir -p "$dest/backgrounds"
-    while read -r mode size object name; do
+    while read -r mode object name; do
         lower="$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')"
         [[ "$mode" != 040000 && "$name" != .* ]] || continue
         case "$lower" in *.png|*.jpg|*.jpeg|*.webp) ;; *) continue ;; esac
-        if ! [[ "$size" =~ ^[0-9]+$ ]] || ((size == 0 || size > MAX_IMAGE || count >= MAX_IMAGES)); then
-            skipped=$((skipped + 1)); continue
-        fi
-        "$gitfn" -C "$repo" cat-file blob "$object" >"$dest/backgrounds/$name"
+        if ((count >= MAX_IMAGES)); then skipped=$((skipped + 1)); continue; fi
+        status=0; fetch_blob "$gitfn" "$repo" "$object" "$MAX_IMAGE" "$dest/backgrounds/$name" || status=$?
+        case "$status" in 1) skipped=$((skipped + 1)); continue ;; 2) failed=1; continue ;; esac
         # Checked by its bytes, so a Git LFS pointer or a renamed file is not kept.
         case "$(file -b --mime-type "$dest/backgrounds/$name" 2>/dev/null)" in
             image/png|image/jpeg|image/webp) count=$((count + 1)) ;;
@@ -179,6 +226,7 @@ export_theme() {
     done < <(entries "$gitfn" "$repo" "$sub")
     rmdir "$dest/backgrounds" 2>/dev/null || true
     ((skipped == 0)) || note "$label: skipped $skipped background(s) that are not PNG, JPEG or WebP images, or are too large"
+    return "$failed"
 }
 
 # make_colors <folder> <label>: keeps only "key = "#rrggbb"" lines (and mode)
@@ -210,7 +258,13 @@ make_colors() {
 staged="$work/staged"
 : >"$staged"
 claimed=" "
-keep_previous_theme() { if owns_theme "$1"; then printf 'theme\t%s\n' "$1" >>"$added"; claimed="$claimed$1 "; fi; }
+keep_previous_theme() {
+    owns_theme "$1" || return 0
+    printf 'theme\t%s\n' "$1" >>"$added"; claimed="$claimed$1 "
+    F="$1" awk -F'\t' '$1 == "source" && $2 == ENVIRON["F"]' "$previous" >>"$added"
+}
+# Themes whose added wallpapers stay as they are: fetching the new ones failed.
+kept_backgrounds=" "
 
 if ((!remove)); then
     printf 'Fetching %s…\n' "$url" | printable
@@ -220,11 +274,12 @@ if ((!remove)); then
         fail "Could not fetch the custom theme collection $url. Check the URL and that git can reach it (ssh keys or credentials)."
     }
     manifest_object=""
-    while read -r mode size object name; do
-        [[ "$name" == ondara-themes.json && "$mode" != 040000 && "$size" -le 1048576 ]] && manifest_object="$object"
+    while read -r mode object name; do
+        [[ "$name" == ondara-themes.json && "$mode" != 040000 ]] && manifest_object="$object"
     done < <(entries git_collection "$repo" "$tree")
     [[ -n "$manifest_object" ]] || fail "$url has no ondara-themes.json at its root, so it is not a custom theme collection."
-    git_collection -C "$repo" cat-file blob "$manifest_object" >"$work/ondara-themes.json"
+    fetch_blob git_collection "$repo" "$manifest_object" "$MAX_MANIFEST" "$work/ondara-themes.json" \
+        || fail "ondara-themes.json could not be fetched from $url, or is larger than 1 MB."
     if command -v osascript >/dev/null 2>&1 && [[ -z "${ONDARA_JSON_NODE:-}" ]]; then
         osascript -l JavaScript "$LIB/collection.js" manifest "$work/ondara-themes.json" >"$work/entries" 2>"$work/json.err" \
             || fail "ondara-themes.json could not be read: $(tail -n 1 "$work/json.err")"
@@ -244,7 +299,10 @@ if ((!remove)); then
                 if builtin_theme_dir "$folder" >/dev/null; then note "$a: $folder is one of Ondara's own themes; give it another name; skipped"; continue; fi
                 [[ "$claimed" != *" $folder "* ]] || { note "$a: another entry is already named $folder; skipped"; continue; }
                 dest="$work/stage-$index"
-                export_theme git_collection "$repo" "$tree:$a" "$dest" "$a"
+                if ! export_theme git_collection "$repo" "$tree:$a" "$dest" "$a" && owns_theme "$folder"; then
+                    note "$a: could not fetch all of it; kept the copy you have"
+                    keep_previous_theme "$folder"; continue
+                fi
                 if make_colors "$dest" "$a"; then
                     printf 'theme\t%s\t%s\n' "$folder" "$dest" >>"$staged"; claimed="$claimed$folder "
                 else
@@ -253,7 +311,10 @@ if ((!remove)); then
                 ;;
             extends)
                 dest="$work/stage-$index"
-                export_theme git_collection "$repo" "$tree:$a" "$dest" "$a"
+                if ! export_theme git_collection "$repo" "$tree:$a" "$dest" "$a"; then
+                    note "$a: could not fetch all of its wallpapers; kept the ones you have"
+                    kept_backgrounds="$kept_backgrounds$b "
+                fi
                 rm -f -- "$dest/colors.toml" "$dest/alacritty.toml" "$dest/light.mode"
                 printf 'extends\t%s\t%s\n' "$b" "$dest" >>"$staged"
                 ;;
@@ -268,13 +329,30 @@ if ((!remove)); then
                     note "could not fetch $a$([[ "$b" == - ]] || printf ' at %s' "$b"); $(owns_theme "$folder" && echo 'kept the copy you have' || echo skipped)"
                     keep_previous_theme "$folder"; continue
                 fi
+                # The commit it is at now. A branch or tag can move, so say when
+                # it did; only a commit as its ref keeps a theme as you reviewed it.
+                commit="$(NO_FETCH=1 git_public -C "$theme_repo" rev-parse --verify --quiet "$theme_tree^{commit}" 2>/dev/null || true)"
+                [[ "$commit" =~ ^[0-9a-f]{40,64}$ ]] || commit=""
+                was="$(source_commit "$previous" "$folder" "$a")"
+                if [[ -n "$commit" && ! "$b" =~ ^[0-9a-f]{40}$ ]]; then
+                    if [[ -n "$was" && "$was" != "$commit" ]]; then
+                        printf '    changed since the last sync (%s to %s); not pinned to a commit\n' "${was:0:10}" "${commit:0:10}"
+                    else
+                        printf '    at %s; not pinned to a commit\n' "${commit:0:10}"
+                    fi
+                fi
                 [[ "$c" == - ]] || theme_tree="$theme_tree:$c"
                 [[ "$theme_tree" == *:* ]] || theme_tree="$theme_tree:"
                 dest="$work/stage-$index"
-                export_theme git_public "$theme_repo" "$theme_tree" "$dest" "$shown"
+                fetched=1; export_theme git_public "$theme_repo" "$theme_tree" "$dest" "$shown" || fetched=0
                 rm -rf -- "$theme_repo"
+                if ((!fetched)) && owns_theme "$folder"; then
+                    note "$shown: could not fetch all of it; kept the copy you have"
+                    keep_previous_theme "$folder"; continue
+                fi
                 if make_colors "$dest" "$shown"; then
                     printf 'theme\t%s\t%s\n' "$folder" "$dest" >>"$staged"; claimed="$claimed$folder "
+                    [[ -z "$commit" ]] || printf 'source\t%s\t%s\t%s\n' "$folder" "$a" "$commit" >>"$added"
                 else
                     keep_previous_theme "$folder"
                 fi
@@ -344,6 +422,8 @@ done <"$staged"
 while IFS=$'\t' read -r kind a b c; do
     case "$kind" in
         theme)
+            # A record is only ever a folder name: never follow one out of themes/.
+            [[ "$a" =~ $SLUG ]] || continue
             grep -Fxq -- "theme	$a" "$added" && continue
             target="$USER_THEMES/$a"
             [[ -e "$target" || -L "$target" ]] || continue
@@ -352,7 +432,11 @@ while IFS=$'\t' read -r kind a b c; do
             themes_removed=$((themes_removed + 1))
             ;;
         background)
+            [[ "$a" =~ $SLUG && -n "$b" && "$b" != */* && "$b" != .* ]] || continue
             [[ -n "$(owned_sha "$added" "$a" "$b")" ]] && continue
+            if [[ "$kept_backgrounds" == *" $a "* ]]; then
+                printf 'background\t%s\t%s\t%s\n' "$a" "$b" "$c" >>"$added"; continue
+            fi
             target="$USER_BACKGROUNDS/$a/$b"
             # Only the picture the collection put there; one you changed stays.
             [[ -f "$target" && ! -L "$target" && "$(sha_of "$target")" == "$c" ]] || continue
