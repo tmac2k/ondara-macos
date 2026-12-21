@@ -325,11 +325,13 @@ LUA
 fi
 # A running Neovim showing ondara takes the new theme. TMPDIR points at the
 # test's own folder, so no Neovim of yours is reached.
+# The background is solid here (transparent is the default), so there is a color to read.
+"$BIN/theme-set" neon >/dev/null
 mkdir -p "$HOME/.config/nvim/colors" "$WORK/tmp/nvim.$USER/test"
 ln -sfh "$THEME/neovim-colors.lua" "$HOME/.config/nvim/colors/ondara.lua"
 socket="$WORK/tmp/nvim.$USER/test/nvim.1.0"
 XDG_STATE_HOME="$WORK/nvim-state" XDG_DATA_HOME="$WORK/nvim-data" nvim --clean --headless --listen "$socket" \
-    -c "set termguicolors" -c "set rtp^=$HOME/.config/nvim" -c "colorscheme ondara" >/dev/null 2>&1 &
+    -c "set termguicolors" -c "let g:ondara_transparent = v:false" -c "set rtp^=$HOME/.config/nvim" -c "colorscheme ondara" >/dev/null 2>&1 &
 nvim_pid=$!
 for _ in $(seq 50); do [[ -S "$socket" ]] && break; sleep 0.1; done
 normal_bg() { nvim --server "$socket" --remote-expr 'printf("#%06x", nvim_get_hl(0, {"name": "Normal"}).bg)' 2>/dev/null; }
